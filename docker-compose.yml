@@ -1,0 +1,48 @@
+# Local Postgres + pgvector for askdocs (T30).
+#
+# DBngin's PostgreSQL 17 cannot install pgvector (the `vector` extension isn't
+# available there), so the RAG embeddings live in this container instead. The
+# image ships pgvector >= 0.8, which supports halfvec(3072) + HNSW.
+#
+# Usage:
+#   docker compose up -d        # start (first run pulls the image + inits the DB)
+#   docker compose ps           # check health
+#   docker compose down         # stop (data persists in the named volume)
+#   docker compose down -v      # stop AND wipe all data
+#
+# Mapped to host port 5433 (5432 and 5434 are taken by native PostgreSQL 17/18 services).
+# Connection string (put in .env): postgres://askdocs:askdocs@127.0.0.1:5433/askdocs
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    container_name: askdocs-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: askdocs
+      POSTGRES_PASSWORD: askdocs
+      POSTGRES_DB: askdocs
+      # Local-dev trust auth. The published port is bound to 127.0.0.1 only (see ports below),
+      # so only this machine can reach it — same posture as the old DBngin setup. This also
+      # sidesteps a scram-sha-256 handshake failure in Bun 1.3.14's SQL client. For any
+      # non-local/shared deployment, REMOVE this line and use scram (and a real password).
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      # Bound to localhost only — not exposed to the LAN (pairs with trust auth above).
+      # Host 5433 -> container 5432 (5432/5434 are used by native PostgreSQL 17/18).
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # PG18+ images store data in a versioned subdir, so the volume mounts at
+      # /var/lib/postgresql (NOT /var/lib/postgresql/data, which is the pg<=17 convention
+      # and makes the 18 image refuse to boot).
+      - askdocs_pgdata:/var/lib/postgresql
+      # Runs once on first init — guarantees the vector extension exists immediately.
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U askdocs -d askdocs"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  askdocs_pgdata:

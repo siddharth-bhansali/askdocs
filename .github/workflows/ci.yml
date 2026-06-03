@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    services:
+      # pgvector so the db/ragstore integration tests run (the per-file coverage
+      # floor in bunfig.toml drops below threshold if they skip). The migration
+      # creates the `vector` extension itself, so the bare image needs no init mount.
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: askdocs
+          POSTGRES_DB: askdocs
+          # Trust auth: CI-only, container reachable only from this job. Mirrors the
+          # local docker-compose posture and sidesteps Bun's scram-sha-256 handshake.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U askdocs -d askdocs"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://askdocs@localhost:5432/askdocs
+      # Auth tests sign/verify JWTs; the value is irrelevant, it just must exist.
+      JWT_SECRET: ci-test-secret-not-used-in-production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun x tsc --noEmit
+
+      - name: Build client bundle
+        run: bun build main.ts --outdir . --minify
+
+      - name: Test
+        run: bun test tests

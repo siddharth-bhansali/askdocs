@@ -1,0 +1,19 @@
+# Bun configuration — https://bun.sh/docs/runtime/bunfig
+
+[test]
+# Always compute coverage on `bun test` and don't count the test files themselves.
+coverage = true
+coverageSkipTestFiles = true
+
+# Per-file coverage floor (regression ratchet).
+#
+# Bun 1.3.14 quirks this key enforces under:
+#   - Only the SCALAR form works — the `{ line=.., function=.. }` object form is silently ignored.
+#   - It's enforced PER FILE (every covered file must clear the bar on BOTH line and function
+#     coverage), NOT on the aggregate.
+#   - It only fires when `coverage = true` above; the bare `--coverage` flag does NOT enforce.
+#
+# The floor is bounded by the least-covered file — currently `ingest.ts` (~75% funcs / ~84%
+# lines; what's left is mostly the real Puppeteer launch/timeout branches). The frontend
+# `main.ts` has no test harness, so it isn't loaded during the suite and isn't counted here.
+coverageThreshold = 0.70

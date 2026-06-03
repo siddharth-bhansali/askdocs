@@ -1,0 +1,38 @@
+// ssrf.ts — SSRF guard for admin-ingested URLs (T3/T39). Blocks loopback, private, link-local
+// (incl. cloud metadata 169.254.169.254), CGNAT and unique-local addresses, and resolves the
+// host first so a public name pointing at an internal IP is still rejected.
+import { lookup } from "node:dns/promises";
+
+export function isBlockedIp(ip: string): boolean {
+  const v4 = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const a = +v4[1], b = +v4[2];
+    if (a === 0 || a === 10 || a === 127) return true;          // this-host / private / loopback
+    if (a === 169 && b === 254) return true;                    // link-local incl. 169.254.169.254 cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true;           // private
+    if (a === 192 && b === 168) return true;                    // private
+    if (a === 100 && b >= 64 && b <= 127) return true;          // CGNAT
+    return false;
+  }
+  const v6 = ip.toLowerCase();
+  if (v6 === "::1" || v6 === "::") return true;                 // loopback / unspecified
+  if (v6.startsWith("fe80")) return true;                       // link-local
+  if (v6.startsWith("fc") || v6.startsWith("fd")) return true;  // unique-local
+  if (v6.startsWith("::ffff:")) return isBlockedIp(v6.slice(7)); // IPv4-mapped
+  return false;
+}
+
+// Returns an error reason if a URL is unsafe to ingest (SSRF), else null.
+export async function unsafeIngestUrl(raw: string): Promise<string | null> {
+  let u: URL;
+  try { u = new URL(raw); } catch { return "invalid URL"; }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return "only http(s) URLs are allowed";
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost")) return "localhost is blocked";
+  if (isBlockedIp(host)) return `blocked address ${host}`;
+  try {
+    const addrs = await lookup(host, { all: true });
+    for (const a of addrs) if (isBlockedIp(a.address)) return `host resolves to a blocked address (${a.address})`;
+  } catch { return "could not resolve host"; }
+  return null;
+}

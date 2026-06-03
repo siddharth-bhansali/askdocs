@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AskDocs</title>
+		<!-- Apply the saved theme before CSS paints to avoid a flash (T20). Dark is the default. -->
+		<script>
+			try {
+				var t = localStorage.getItem("theme");
+				if (t === "light") document.documentElement.setAttribute("data-theme", "light");
+			} catch (e) {}
+		</script>
+		<link rel="stylesheet" href="/style.css" />
+		<link rel="stylesheet" href="/main.css" />
+	</head>
+
+	<body>
+		<!-- Page loader (shown while checking auth) -->
+		<div id="pageLoader" class="page-loader">
+			<div class="page-loader-spinner"></div>
+		</div>
+
+		<div class="app-wrapper">
+			<aside class="chat-sidebar">
+				<div class="chat-sidebar-header">
+					<div class="chat-sidebar-title">
+						<div class="chat-filter-dropdown">
+							<button type="button" id="chatFilterBtn" class="chat-filter-btn">
+								<span id="chatFilterLabel">Chats</span>
+								<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+									<path d="M6 9l6 6 6-6"/>
+								</svg>
+							</button>
+							<div id="chatFilterMenu" class="chat-filter-menu hidden">
+								<button type="button" data-filter="active" class="active">
+									<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+									</svg>
+									Chats
+								</button>
+								<button type="button" data-filter="archived">
+									<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/>
+									</svg>
+									Archived
+								</button>
+							</div>
+						</div>
+					</div>
+					<div class="chat-sidebar-actions">
+						<button type="button" id="newChatBtn" class="new-chat-btn" title="New Chat">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<path d="M12 5v14M5 12h14"/>
+							</svg>
+						</button>
+						<button type="button" id="collapseSidebar" class="collapse-sidebar-btn" title="Collapse sidebar">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<path d="M15 18l-6-6 6-6"/>
+							</svg>
+						</button>
+					</div>
+				</div>
+				<div class="sidebar-search">
+					<svg class="sidebar-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<circle cx="11" cy="11" r="8"/>
+						<path d="M21 21l-4.35-4.35"/>
+					</svg>
+					<input type="text" id="sidebarSearch" class="sidebar-search-input" placeholder="Filter chats..." />
+				</div>
+				<div id="chatList" class="chat-list"></div>
+				<div class="sidebar-footer">
+					<button type="button" id="helpBtn" class="help-btn" title="Keyboard shortcuts">
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+							<rect x="2" y="4" width="20" height="16" rx="2"/>
+							<path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 16h8"/>
+						</svg>
+						<span class="help-btn-text">Shortcuts</span>
+					</button>
+				</div>
+			</aside>
+
+			<!-- Delete confirmation modal -->
+			<div id="deleteModal" class="modal-overlay hidden">
+				<div class="modal">
+					<div class="modal-header">
+						<h3>Delete Chat</h3>
+					</div>
+					<div class="modal-body">
+						<p>Are you sure you want to delete this chat? This action cannot be undone.</p>
+					</div>
+					<div class="modal-actions">
+						<button type="button" id="cancelDelete" class="modal-btn secondary">Cancel</button>
+						<button type="button" id="confirmDelete" class="modal-btn danger">Delete</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Rename modal -->
+			<div id="renameModal" class="modal-overlay hidden">
+				<div class="modal">
+					<div class="modal-header">
+						<h3>Rename Chat</h3>
+					</div>
+					<div class="modal-body">
+						<input type="text" id="renameInput" class="modal-input" placeholder="Enter chat name..." maxlength="60" />
+					</div>
+					<div class="modal-actions">
+						<button type="button" id="cancelRename" class="modal-btn secondary">Cancel</button>
+						<button type="button" id="confirmRename" class="modal-btn primary">Save</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Folder modal -->
+			<div id="folderModal" class="modal-overlay hidden">
+				<div class="modal">
+					<div class="modal-header">
+						<h3>Move to Folder</h3>
+					</div>
+					<div class="modal-body">
+						<div id="folderList" class="folder-list"></div>
+						<div class="folder-divider">or create new</div>
+						<div class="folder-new">
+							<input type="text" id="newFolderInput" class="modal-input" placeholder="Folder name..." maxlength="30" />
+							<button type="button" id="createFolderBtn" class="modal-btn primary small">Create</button>
+						</div>
+					</div>
+					<div class="modal-actions">
+						<button type="button" id="removeFolderBtn" class="modal-btn danger">Remove from folder</button>
+						<button type="button" id="cancelFolder" class="modal-btn secondary">Cancel</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Tags modal -->
+			<div id="tagsModal" class="modal-overlay hidden">
+				<div class="modal">
+					<div class="modal-header">
+						<h3>Edit Tags</h3>
+					</div>
+					<div class="modal-body">
+						<div id="currentTags" class="current-tags"></div>
+						<div class="tag-input-row">
+							<input type="text" id="newTagInput" class="modal-input" placeholder="Add a tag..." maxlength="20" />
+							<button type="button" id="addTagBtn" class="modal-btn primary small">Add</button>
+						</div>
+						<div id="suggestedTags" class="suggested-tags"></div>
+					</div>
+					<div class="modal-actions">
+						<button type="button" id="cancelTags" class="modal-btn secondary">Cancel</button>
+						<button type="button" id="saveTags" class="modal-btn primary">Save</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Context menu for chat items -->
+			<div id="chatContextMenu" class="context-menu hidden">
+				<button type="button" data-action="rename">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+						<path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+					</svg>
+					Rename
+				</button>
+				<button type="button" data-action="duplicate">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+						<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+					</svg>
+					Duplicate
+				</button>
+				<button type="button" data-action="pin">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1z"/>
+					</svg>
+					<span class="pin-label">Pin</span>
+				</button>
+				<button type="button" data-action="folder">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+					</svg>
+					<span class="folder-action-label">Add to folder</span>
+				</button>
+				<button type="button" data-action="removeFolder" id="removeFolderAction" class="hidden">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+						<line x1="9" y1="14" x2="15" y2="14"/>
+					</svg>
+					Remove from folder
+				</button>
+				<button type="button" data-action="tags">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
+						<line x1="7" y1="7" x2="7.01" y2="7"/>
+					</svg>
+					Edit tags
+				</button>
+				<button type="button" data-action="archive">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/>
+					</svg>
+					<span class="archive-label">Archive</span>
+				</button>
+				<div class="context-menu-divider"></div>
+				<button type="button" data-action="delete" class="danger">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+					</svg>
+					Delete
+				</button>
+			</div>
+
+			<!-- Context menu for folders -->
+			<div id="folderContextMenu" class="context-menu hidden">
+				<button type="button" data-action="renameFolder">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+						<path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+					</svg>
+					Rename
+				</button>
+				<div class="context-menu-divider"></div>
+				<button type="button" data-action="deleteFolder" class="danger">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+					</svg>
+					Delete
+				</button>
+			</div>
+
+			<!-- Folder delete confirmation modal -->
+			<div id="deleteFolderModal" class="modal-overlay hidden">
+				<div class="modal">
+					<div class="modal-header">
+						<h3>Delete Folder</h3>
+					</div>
+					<div class="modal-body">
+						<p>Are you sure you want to delete the folder "<span id="deleteFolderName"></span>"?</p>
+						<label class="checkbox-label">
+							<input type="checkbox" id="deleteChatsCheckbox" />
+							<span>Also delete all chats in this folder</span>
+						</label>
+						<p class="modal-note" id="deleteFolderNote">Unchecked: Chats will be moved out of the folder but kept.</p>
+					</div>
+					<div class="modal-actions">
+						<button type="button" id="cancelDeleteFolder" class="modal-btn secondary">Cancel</button>
+						<button type="button" id="confirmDeleteFolder" class="modal-btn danger">Delete</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Folder rename modal -->
+			<div id="renameFolderModal" class="modal-overlay hidden">
+				<div class="modal">
+					<div class="modal-header">
+						<h3>Rename Folder</h3>
+					</div>
+					<div class="modal-body">
+						<input type="text" id="renameFolderInput" class="modal-input" placeholder="Folder name..." maxlength="30" />
+					</div>
+					<div class="modal-actions">
+						<button type="button" id="cancelRenameFolder" class="modal-btn secondary">Cancel</button>
+						<button type="button" id="confirmRenameFolder" class="modal-btn primary">Save</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Search modal -->
+			<div id="searchModal" class="modal-overlay hidden">
+				<div class="modal search-modal">
+					<div class="search-input-wrapper">
+						<svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+							<circle cx="11" cy="11" r="8"/>
+							<path d="M21 21l-4.35-4.35"/>
+						</svg>
+						<input type="text" id="searchInput" class="search-input" placeholder="Search chats..." />
+						<kbd class="search-kbd">ESC</kbd>
+					</div>
+					<div id="searchResults" class="search-results">
+						<div class="search-empty">Type to search through your chats</div>
+					</div>
+				</div>
+			</div>
+
+			<!-- Help/Shortcuts modal -->
+			<div id="helpModal" class="modal-overlay hidden">
+				<div class="modal help-modal">
+					<div class="modal-header">
+						<h3>Keyboard Shortcuts</h3>
+						<button type="button" id="closeHelpModal" class="help-close-btn">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<path d="M18 6L6 18M6 6l12 12"/>
+							</svg>
+						</button>
+					</div>
+					<div class="help-content">
+						<div class="help-section">
+							<h4>General</h4>
+							<div class="shortcut-row">
+								<span class="shortcut-desc">Search chats</span>
+								<div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>K</kbd></div>
+							</div>
+							<div class="shortcut-row">
+								<span class="shortcut-desc">New chat</span>
+								<div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>O</kbd></div>
+							</div>
+							<div class="shortcut-row">
+								<span class="shortcut-desc">Show shortcuts</span>
+								<div class="shortcut-keys"><kbd>?</kbd></div>
+							</div>
+							<div class="shortcut-row">
+								<span class="shortcut-desc">Close modal / panel</span>
+								<div class="shortcut-keys"><kbd>Esc</kbd></div>
+							</div>
+						</div>
+						<div class="help-section">
+							<h4>Chat Input</h4>
+							<div class="shortcut-row">
+								<span class="shortcut-desc">Send message</span>
+								<div class="shortcut-keys"><kbd>Enter</kbd></div>
+							</div>
+							<div class="shortcut-row">
+								<span class="shortcut-desc">New line</span>
+								<div class="shortcut-keys"><kbd>Shift</kbd><kbd>Enter</kbd></div>
+							</div>
+						</div>
+						<div class="help-section">
+							<h4>Search Results</h4>
+							<div class="shortcut-row">
+								<span class="shortcut-desc">Navigate results</span>
+								<div class="shortcut-keys"><kbd>↑</kbd><kbd>↓</kbd></div>
+							</div>
+							<div class="shortcut-row">
+								<span class="shortcut-desc">Open selected</span>
+								<div class="shortcut-keys"><kbd>Enter</kbd></div>
+							</div>
+						</div>
+						<div class="help-section">
+							<h4>Sidebar</h4>
+							<div class="shortcut-row">
+								<span class="shortcut-desc">Right-click chat</span>
+								<span class="shortcut-desc-sub">Context menu (rename, delete, etc.)</span>
+							</div>
+							<div class="shortcut-row">
+								<span class="shortcut-desc">Drag &amp; drop</span>
+								<span class="shortcut-desc-sub">Move chats to folders</span>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<!-- Profile edit modal -->
+			<div id="profileModal" class="modal-overlay hidden">
+				<div class="modal auth-modal">
+					<div class="modal-header">
+						<h3>Edit Profile</h3>
+						<button type="button" id="closeProfileModal" class="modal-close-btn">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<path d="M18 6L6 18M6 6l12 12"/>
+							</svg>
+						</button>
+					</div>
+					<form id="profileForm" class="auth-form">
+						<div class="auth-field">
+							<label for="profileName">Full Name</label>
+							<input type="text" id="profileName" class="modal-input" placeholder="John Doe" required />
+						</div>
+						<div class="auth-field">
+							<label for="profileUsername">Username</label>
+							<input type="text" id="profileUsername" class="modal-input" placeholder="johndoe" required />
+						</div>
+						<div class="auth-field">
+							<label for="profileEmail">Email</label>
+							<input type="email" id="profileEmail" class="modal-input" disabled />
+						</div>
+						<div id="profileError" class="auth-error hidden"></div>
+						<div id="profileSuccess" class="auth-success hidden"></div>
+						<button type="submit" id="profileSubmit" class="modal-btn primary auth-submit">Save Changes</button>
+					</form>
+				</div>
+			</div>
+
+			<!-- Auth modal -->
+			<div id="authModal" class="modal-overlay hidden">
+				<div class="modal auth-modal">
+					<div class="modal-header">
+						<h3 id="authModalTitle">Login</h3>
+						<button type="button" id="closeAuthModal" class="modal-close-btn">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<path d="M18 6L6 18M6 6l12 12"/>
+							</svg>
+						</button>
+					</div>
+					<form id="authForm" class="auth-form">
+						<div class="auth-field auth-signup-only hidden">
+							<label for="authName">Full Name</label>
+							<input type="text" id="authName" class="modal-input" placeholder="John Doe" />
+						</div>
+						<div class="auth-field auth-signup-only hidden">
+							<label for="authUsername">Username</label>
+							<input type="text" id="authUsername" class="modal-input" placeholder="johndoe" />
+						</div>
+						<div class="auth-field">
+							<label for="authEmail">Email</label>
+							<input type="email" id="authEmail" class="modal-input" placeholder="you@example.com" required />
+						</div>
+						<div class="auth-field">
+							<label for="authPassword">Password</label>
+							<div class="password-input-wrapper">
+								<input type="password" id="authPassword" class="modal-input" placeholder="Your password" required minlength="8" />
+								<button type="button" id="togglePassword" class="password-toggle" title="Show password">
+									<svg class="eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+										<circle cx="12" cy="12" r="3"/>
+									</svg>
+									<svg class="eye-off-icon hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+										<line x1="1" y1="1" x2="23" y2="23"/>
+									</svg>
+								</button>
+							</div>
+						</div>
+						<div id="authError" class="auth-error hidden"></div>
+						<button type="submit" id="authSubmit" class="modal-btn primary auth-submit">Login</button>
+					</form>
+					<div class="auth-footer">
+						<button type="button" id="authToggle" class="auth-toggle">
+							Don't have an account? <span>Sign up</span>
+						</button>
+						<div class="auth-divider">or</div>
+						<button type="button" id="authGuestBtn" class="auth-guest-btn">Continue as guest</button>
+					</div>
+				</div>
+			</div>
+
+			<div class="container">
+				<header>
+					<div class="header-content">
+						<h1>AskDocs</h1>
+						<p>Ask any question. Streaming answers from your local docs.</p>
+					</div>
+					<div class="header-actions">
+						<!-- Guest mode badge -->
+						<div id="guestBadge" class="guest-badge hidden">Guest Mode</div>
+						<button type="button" id="themeToggle" class="theme-toggle" title="Toggle light / dark theme" aria-label="Toggle light or dark theme">
+							<svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+							</svg>
+							<svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<circle cx="12" cy="12" r="5"/>
+								<line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+								<line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+								<line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+								<line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+							</svg>
+						</button>
+						<button type="button" id="togglePlayground" class="playground-toggle" title="Toggle playground">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+								<line x1="8" y1="21" x2="16" y2="21"/>
+								<line x1="12" y1="17" x2="12" y2="21"/>
+							</svg>
+						</button>
+						<div id="authSection" class="auth-section">
+							<button type="button" id="loginBtn" class="auth-btn">Login</button>
+						</div>
+						<div id="profileDropdown" class="profile-dropdown hidden">
+							<button type="button" id="profileBtn" class="profile-btn" title="Account">
+								<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+									<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+									<circle cx="12" cy="7" r="4"/>
+								</svg>
+							</button>
+							<div id="profileMenu" class="profile-menu hidden">
+								<div class="profile-menu-header">
+									<span id="profileMenuName">User</span>
+									<span id="profileMenuEmail">user@example.com</span>
+								</div>
+								<div class="profile-menu-divider"></div>
+								<button type="button" id="editProfileBtn" class="profile-menu-item">
+									<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+										<circle cx="12" cy="7" r="4"/>
+									</svg>
+									Edit Profile
+								</button>
+								<button type="button" id="adminBtn" class="profile-menu-item hidden">
+									<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/>
+										<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+									</svg>
+									Manage sources
+								</button>
+								<button type="button" id="logoutBtn" class="profile-menu-item">
+									<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+										<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+										<polyline points="16 17 21 12 16 7"/>
+										<line x1="21" y1="12" x2="9" y2="12"/>
+									</svg>
+									Logout
+								</button>
+							</div>
+						</div>
+					</div>
+				</header>
+
+				<div id="chat">
+					<div id="suggestions" class="suggestions">
+						<button type="button" class="suggestion-card" data-prompt="Create a responsive navbar with logo on the left, navigation links in the center, and a hamburger menu for mobile">Responsive navbar</button>
+						<button type="button" class="suggestion-card" data-prompt="Design a primary button with bg-blue-500, white text, rounded corners, padding, and hover/focus states">Styled button</button>
+						<button type="button" class="suggestion-card" data-prompt="Show me how to perfectly center a div both vertically and horizontally using Tailwind flexbox utilities">Center a div</button>
+						<button type="button" class="suggestion-card" data-prompt="Build a product card with an image, title, price, description, and an Add to Cart button with shadow and hover effects">Product card</button>
+					</div>
+				</div>
+
+				<div class="input-area">
+					<select id="rag" aria-label="Select documentation">
+						<option value="">Loading…</option>
+					</select>
+
+					<textarea id="question" placeholder="Ask something..." rows="1" aria-label="Question"></textarea>
+
+					<button type="button" id="askBtn" title="Send message">
+						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+							<line x1="22" y1="2" x2="11" y2="13"/>
+							<polygon points="22 2 15 22 11 13 2 9 22 2"/>
+						</svg>
+					</button>
+				</div>
+			</div>
+
+			<!-- Admin panel — RAG source management (admin only) -->
+			<div id="adminView" class="admin-view hidden">
+				<div class="admin-header">
+					<button type="button" id="adminBack" class="admin-back-btn">
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+							<path d="M15 18l-6-6 6-6"/>
+						</svg>
+						Back to chat
+					</button>
+					<h2>Manage RAG Sources</h2>
+					<button type="button" id="adminRefreshList" class="admin-icon-btn" title="Reload list">
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+							<path d="M23 4v6h-6M1 20v-6h6"/>
+							<path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+						</svg>
+					</button>
+				</div>
+				<div class="admin-body">
+					<section class="admin-sources">
+						<h3>Sources</h3>
+						<div id="adminSourceList" class="admin-source-list"></div>
+					</section>
+					<section class="admin-add">
+						<h3>Add a source</h3>
+						<form id="addSourceForm" class="admin-form">
+							<label>Name
+								<input type="text" id="srcName" class="modal-input" placeholder="e.g. react" autocomplete="off" required />
+							</label>
+							<label>URLs <span class="admin-hint">(one per line)</span>
+								<textarea id="srcUrls" class="modal-input" rows="3" placeholder="https://react.dev/learn" required></textarea>
+							</label>
+							<label>Label <span class="admin-hint">(optional)</span>
+								<input type="text" id="srcLabel" class="modal-input" placeholder="React" autocomplete="off" />
+							</label>
+							<p class="admin-hint admin-add-note">Playground &amp; suggestion chips are configured per source after it's ingested.</p>
+							<div id="addSourceError" class="auth-error hidden"></div>
+							<button type="submit" id="addSourceSubmit" class="modal-btn primary">Create &amp; Ingest</button>
+						</form>
+					</section>
+				</div>
+			</div>
+
+			<!-- Admin confirm modal (refresh / remove) -->
+			<div id="adminConfirmModal" class="modal-overlay hidden">
+				<div class="modal">
+					<div class="modal-header"><h3 id="adminConfirmTitle">Confirm</h3></div>
+					<div class="modal-body"><p id="adminConfirmMessage"></p></div>
+					<div class="modal-actions">
+						<button type="button" id="adminConfirmCancel" class="modal-btn secondary">Cancel</button>
+						<button type="button" id="adminConfirmOk" class="modal-btn primary">Confirm</button>
+					</div>
+				</div>
+			</div>
+
+			<div id="playground" class="playground hidden">
+				<div class="playground-header">
+					<h2>Playground</h2>
+					<div class="playground-header-actions">
+						<button type="button" id="fullscreenPlayground" aria-label="Fullscreen" title="Fullscreen">
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+								<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+							</svg>
+						</button>
+						<button type="button" id="closePlayground" aria-label="Close playground">&times;</button>
+					</div>
+				</div>
+				<div class="playground-content">
+					<div class="playground-editor">
+						<label for="playgroundCode" id="playgroundLabel">HTML + Tailwind</label>
+						<textarea id="playgroundCode" placeholder="Paste or edit HTML here..." spellcheck="false"></textarea>
+					</div>
+					<div class="playground-resizer" id="playgroundResizer"></div>
+					<div class="playground-preview">
+						<label>Preview</label>
+						<div class="preview-loader" id="previewLoader">
+							<div class="preview-spinner"></div>
+							<span>Loading preview...</span>
+						</div>
+						<iframe id="previewFrame" name="previewFrame" sandbox="allow-scripts"></iframe>
+					</div>
+				</div>
+				<div class="playground-actions">
+					<button type="button" id="copyCode">Copy Code</button>
+					<button type="button" id="clearCode">Clear</button>
+				</div>
+			</div>
+		</div>
+
+		<script src="/main.js"></script>
+	</body>
+</html>
