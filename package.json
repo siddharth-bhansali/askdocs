@@ -21,6 +21,7 @@
 		"puppeteer": "^24.43.1"
 	},
 	"devDependencies": {
-		"concurrently": "^9.2.1"
+		"concurrently": "^9.2.1",
+		"typescript": "7.0.2"
 	}
 }
