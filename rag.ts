@@ -35,6 +35,11 @@ export function describeAIError(err: unknown): string {
   return "Couldn't get an answer right now. Please try again.";
 }
 
+// Parse a model's JSON reply, tolerating the ```json fence it often adds despite being told not to.
+export function parseModelJson(raw: string | null | undefined): unknown {
+  return JSON.parse((raw ?? "").trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+}
+
 export interface ContextResult {
   context: string;
   avgDistance: number;

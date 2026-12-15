@@ -12,7 +12,7 @@ import { normalizeRagName } from "../rag-config";
 import { unsafeIngestUrl } from "../ssrf";
 import { startIngestJob } from "../ingest-jobs";
 import { ingestPipeline, removeRag, refreshRag } from "../ingest";
-import { getOpenAI } from "../rag";
+import { getOpenAI, parseModelJson } from "../rag";
 import { logOpenAIUsage } from "../log";
 
 export const adminRoutes = {
@@ -135,10 +135,9 @@ export const adminRoutes = {
           ],
         });
         logOpenAIUsage("suggest", "gpt-4o-mini", completion.usage, { source: normalizeRagName(name) });
-        const raw = (completion.choices[0]?.message?.content || "[]").trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
         let suggestions: { label: string; prompt: string }[] = [];
         try {
-          const arr = JSON.parse(raw);
+          const arr = parseModelJson(completion.choices[0]?.message?.content);
           if (Array.isArray(arr)) {
             suggestions = arr
               .filter((s: any) => s?.label && s?.prompt)

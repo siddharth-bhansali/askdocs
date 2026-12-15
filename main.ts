@@ -543,7 +543,7 @@ function renderMessages(): void {
     if (msg.role === "assistant" && msg.stopped) {
       content += `<div class="stopped-note">Stopped</div>`;
     }
-    if (msg.role === "assistant") content += buildSources(msg.sources);
+    if (msg.role === "assistant") content += buildSources(msg.sources, msg.content);
     const el = addMessage(msg.role, content, msg.timestamp);
     if (msg.role === "assistant") {
       el.querySelectorAll("pre code").forEach((block) => {
@@ -2822,7 +2822,7 @@ async function streamTurn(assistantMsg: HTMLDivElement, rollback: () => void, re
     const confidenceHtml = confidence !== null ? buildConfidenceIndicator(confidence) : "";
     const assistantTimestamp = new Date().toISOString();
     const stoppedNote = stopped ? `<div class="stopped-note">Stopped</div>` : "";
-    assistantMsg.innerHTML = `${confidenceHtml}${renderMarkdown(fullText)}${stoppedNote}${buildSources(sources)}<div class="message-time">${formatMessageTime(assistantTimestamp)}</div>`;
+    assistantMsg.innerHTML = `${confidenceHtml}${renderMarkdown(fullText)}${stoppedNote}${buildSources(sources, fullText)}<div class="message-time">${formatMessageTime(assistantTimestamp)}</div>`;
     assistantMsg.querySelectorAll("pre code").forEach((block) => hljs.highlightElement(block as HTMLElement));
     addCodeButtons(assistantMsg);
     linkCitations(assistantMsg, sources);

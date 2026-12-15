@@ -82,11 +82,13 @@ function sourceLabel(url: string): string {
   } catch { return ""; }
 }
 
-// Build the numbered "Sources" list shown under an answer. Numbering follows the array position so
-// it always agrees with the [n] markers in the text, even if an entry is skipped.
-export function buildSources(sources: string[] | undefined): string {
+// Build the numbered "Sources" list shown under an answer. Lists only the pages the answer cites
+// (retrieval also returns near misses), keeping their original numbers so they match the [n] markers.
+export function buildSources(sources: string[] | undefined, answer: string): string {
+  const prose = answer.replace(/```[\s\S]*?(```|$)|`[^`\n]*`/g, ""); // arr[1] in code isn't a citation
+  const cited = new Set(splitCitations(prose, sources ?? []));
   const items = (sources ?? []).flatMap((url, i) => {
-    const label = sourceLabel(url);
+    const label = cited.has(i + 1) ? sourceLabel(url) : "";
     return label ? [`<li value="${i + 1}"><a href="${htmlEscape(url)}" target="_blank" rel="noopener noreferrer">${htmlEscape(label)}</a></li>`] : [];
   });
   return items.length ? `<div class="sources"><div class="sources-title">Sources</div><ol>${items.join("")}</ol></div>` : "";

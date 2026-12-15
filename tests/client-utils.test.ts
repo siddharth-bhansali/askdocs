@@ -138,14 +138,23 @@ describe("buildConfidenceIndicator", () => {
 
 describe("citations", () => {
   test("buildSources numbers links by position, escapes them, and drops unsafe schemes", () => {
-    const html = buildSources(["https://www.a.dev/docs/", "javascript:alert(1)", 'https://b.dev/"x']);
+    const html = buildSources(["https://www.a.dev/docs/", "javascript:alert(1)", 'https://b.dev/"x'], "a [1] b [2] c [3]");
     expect(html).toContain('<li value="1"><a href="https://www.a.dev/docs/"');
     expect(html).toContain(">a.dev/docs</a>");
     expect(html).toContain('<li value="3">');
     expect(html).not.toContain("javascript:");
     expect(html).toContain("&quot;x");
-    expect(buildSources([])).toBe("");
-    expect(buildSources(undefined)).toBe("");
+    expect(buildSources([], "x [1]")).toBe("");
+    expect(buildSources(undefined, "x [1]")).toBe("");
+  });
+
+  test("buildSources lists only pages cited in prose, keeping their numbers", () => {
+    const s = ["https://a.dev/x", "https://b.dev/y", "https://c.dev/z"];
+    const html = buildSources(s, "Yes [2].\n\n```js\nfoo[1]\n```\nand `bar[3]`");
+    expect(html).toContain('<li value="2">');
+    expect(html).not.toContain("a.dev");
+    expect(html).not.toContain("c.dev");
+    expect(buildSources(s, "No citations here.")).toBe("");
   });
 
   test("splitCitations only converts markers that match a source", () => {

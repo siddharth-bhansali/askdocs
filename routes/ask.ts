@@ -4,7 +4,7 @@
 import { json, sse, tooManyRequests } from "../http";
 import { rateLimit } from "../rate-limit";
 import { clientKey, ASK_RATE_LIMIT, RATE_WINDOW_MS, type IpSource } from "../request";
-import { resolveRagName, getContext, getOpenAI, describeAIError, type ContextResult } from "../rag";
+import { resolveRagName, getContext, getOpenAI, describeAIError, parseModelJson, type ContextResult } from "../rag";
 import { scoreToConfidence } from "../relevance";
 import { log, newRequestId, logOpenAIUsage } from "../log";
 
@@ -171,14 +171,14 @@ IMPORTANT: When providing interactive components that require JavaScript (navbar
               ]
             });
             logOpenAIUsage("followups", "gpt-4o-mini", followupResult.usage, { reqId });
-            const raw = followupResult.choices[0]?.message?.content?.trim() || "";
-            const questions = JSON.parse(raw);
+            const questions = parseModelJson(followupResult.choices[0]?.message?.content);
             if (Array.isArray(questions) && questions.length > 0) {
               const followupEvent = { type: "followups", questions: questions.slice(0, 3) };
               controller.enqueue(encoder.encode(`data: ${JSON.stringify(followupEvent)}\n\n`));
             }
-          } catch {
-            // Follow-up generation failed silently — don't break the response
+          } catch (err) {
+            // Optional extra: log it, but don't break the response.
+            log.warn("ask.followups_failed", { reqId, err: err instanceof Error ? err.message : String(err) });
           }
 
           controller.enqueue(encoder.encode("data: [DONE]\n\n"));

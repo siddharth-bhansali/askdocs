@@ -4,6 +4,8 @@ Chat with any documentation site. Point AskDocs at a set of docs, and it crawls 
 
 Built from scratch with Bun, TypeScript and pgvector: no LangChain, no frontend framework, no hosted vector database, no auth provider.
 
+![An answer with numbered citations, its source pages and follow-up suggestions](docs/images/answer.png)
+
 > This is a portfolio project. It runs locally and has no hosted demo, but setup is one command.
 
 ## Features
