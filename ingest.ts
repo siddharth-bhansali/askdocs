@@ -3,10 +3,10 @@
 // kept in rag_pages so extraction/chunking can be re-run without re-crawling.
 import "dotenv/config";
 import { load } from "cheerio";
-import OpenAI from "openai";
 import puppeteer, { type Browser, type HTTPRequest } from "puppeteer";
 import { normalizeRagName } from "./rag-config";
 import { createRequestGuard } from "./ssrf";
+import { getOpenAI } from "./rag";
 import {
   getSource, upsertSource, setSourceStatus, deleteSource, getSourceUrls,
   upsertPage, getPagesForSource, deletePagesForSource,
@@ -15,8 +15,6 @@ import {
   type NewChunk,
 } from "./db";
 import { log } from "./log";
-
-const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 const BATCH_SIZE = 500;        // chunks per OpenAI embedding call
 const CONCURRENCY = 10;        // parallel browser pages
@@ -213,7 +211,7 @@ async function defaultEmbedTexts(texts: string[], onProgress: ProgressCallback):
   const out: number[][] = [];
   for (let i = 0; i < texts.length; i += BATCH_SIZE) {
     const batch = texts.slice(i, i + BATCH_SIZE);
-    const emb = await client.embeddings.create({ model: EMBED_MODEL, dimensions: EMBED_DIM, input: batch });
+    const emb = await getOpenAI().embeddings.create({ model: EMBED_MODEL, dimensions: EMBED_DIM, input: batch });
     for (const d of emb.data) out.push(d.embedding as number[]);
     const done = Math.min(i + batch.length, texts.length);
     onProgress("EMBED", `Embedded ${done}/${texts.length}`, done / texts.length);
