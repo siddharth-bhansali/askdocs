@@ -4,7 +4,7 @@ import {
   formatMessageTime, buildConfidenceIndicator, buildSources, splitCitations,
 } from "../client-utils";
 
-// Pure frontend helpers extracted from main.ts (T27). No DB / DOM needed, so these run
+// Pure frontend helpers extracted from main.ts. No DB / DOM needed, so these run
 // regardless of DATABASE_URL.
 
 describe("htmlEscape", () => {
@@ -41,7 +41,7 @@ describe("readSSE", () => {
       .toEqual([{ type: "metadata", confidence: 80 }, "hello"]);
   });
 
-  test("buffers a frame split across chunk boundaries (T11)", async () => {
+  test("buffers a frame split across chunk boundaries", async () => {
     // The first chunk ends mid-JSON; the reader must carry the partial line.
     expect(await collect([`data: {"a":1}\ndata: {"b`, `":2}\n`]))
       .toEqual([{ a: 1 }, { b: 2 }]);
@@ -65,7 +65,7 @@ describe("dateMs", () => {
   test("parses a valid ISO date", () => {
     expect(dateMs("2026-01-02T03:04:05.000Z")).toBe(Date.parse("2026-01-02T03:04:05.000Z"));
   });
-  test("maps null / undefined / empty / invalid to 0 (no NaN — T13)", () => {
+  test("maps null / undefined / empty / invalid to 0 (no NaN)", () => {
     expect(dateMs(null)).toBe(0);
     expect(dateMs(undefined)).toBe(0);
     expect(dateMs("")).toBe(0);
@@ -90,7 +90,7 @@ describe("highlightMatch", () => {
     expect(highlightMatch("a.b.c", ".")).toBe("a<mark>.</mark>b<mark>.</mark>c");
     expect(highlightMatch("price $5 now", "$5")).toBe("price <mark>$5</mark> now");
   });
-  test("HTML in the title is escaped, not executed (T28 XSS guard)", () => {
+  test("HTML in the title is escaped, not executed (XSS guard)", () => {
     // A user-renamed chat title containing markup must not produce live HTML.
     expect(highlightMatch("<img src=x onerror=alert(1)>", "img"))
       .toBe("&lt;<mark>img</mark> src=x onerror=alert(1)&gt;");

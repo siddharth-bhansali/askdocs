@@ -19,7 +19,7 @@ async function waitFor(pred: (s: RagSource | null) => boolean, ms = 2000): Promi
   return s;
 }
 
-d("ingest-jobs: background runner (T39)", () => {
+d("ingest-jobs: background runner", () => {
   beforeAll(async () => {
     await upsertSource({ name: SRC, label: "Test", urls: [], status: "ingesting" });
   });

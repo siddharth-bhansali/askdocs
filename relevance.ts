@@ -3,7 +3,7 @@
 // OpenAI embedding models return unit vectors. We store + query them in pgvector using the
 // COSINE operator (`<=>`), whose distance = 1 − cosine_similarity (range 0..2).
 //
-// CALIBRATION (T53): these anchors were originally tuned for text-embedding-3-large@3072 and
+// CALIBRATION: these anchors were originally tuned for text-embedding-3-large@3072 and
 // sanity-checked against text-embedding-3-small@1536 (the current default) on the bun corpus:
 // strongly on-topic asks land ~0.27–0.32 (peg 100%/relevant) and off-topic lands ~0.87
 // (0%/not-relevant), so the endpoints behave. -small clusters good matches a bit lower than

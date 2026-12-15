@@ -1,4 +1,4 @@
-// rate-limit.ts — in-memory fixed-window rate limiter (T2/T46). Single-process server, so a Map
+// rate-limit.ts — in-memory fixed-window rate limiter. Single-process server, so a Map
 // is enough (no external store). The req→key mapping (client IP, auth dimensions) lives in
 // server.ts since it needs the Bun server instance; this module owns only the window bookkeeping.
 

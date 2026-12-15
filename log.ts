@@ -1,4 +1,4 @@
-// log.ts — structured logging + small request/usage helpers (T69).
+// log.ts — structured logging + small request/usage helpers.
 //
 // Emits one JSON object per line (machine-parseable for log shippers); set LOG_PRETTY=1 — the
 // default when stdout is a TTY — for a human-readable line in dev. LOG_LEVEL (debug|info|warn|
@@ -46,7 +46,7 @@ export function newRequestId(): string {
   return crypto.randomUUID().slice(0, 8);
 }
 
-// --- OpenAI usage + cost (T69) ---
+// --- OpenAI usage + cost ---
 // USD per 1M tokens. Best-effort and override-friendly; an unknown model logs token counts with
 // cost_usd=null rather than a fabricated number. `out` is omitted for embedding models (no
 // completion tokens). gpt-5.x pricing isn't baked in — set it here if/when it's known.

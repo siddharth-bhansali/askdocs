@@ -1,5 +1,5 @@
 // routes/app.ts — the non-API surface: SPA shell ("/" and "/admin"; client-side routing picks
-// the view), the container/uptime health probe (T68), and the sandboxed playground preview (T47).
+// the view), the container/uptime health probe, and the sandboxed playground preview.
 import { join, extname } from "node:path";
 import { serveStatic, withSecurity, json, PREVIEW_CSP } from "../http";
 import { dbReady, sql } from "../db";
@@ -29,7 +29,7 @@ export function spaFallback(req: Request): Response {
 }
 
 export const appRoutes = {
-  // Routed through serveStatic so the security headers / CSP apply (T47).
+  // Routed through serveStatic so the security headers / CSP apply.
   "/": shell,
   "/admin": shell,
 

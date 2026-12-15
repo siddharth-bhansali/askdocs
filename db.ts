@@ -1,4 +1,4 @@
-// db.ts — Postgres data layer (replaces Supabase). Uses Bun's native SQL client.
+// db.ts — Postgres data layer. Uses Bun's native SQL client.
 import { SQL } from "bun";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ export const dbReady = !!sql;
 
 // ---- types ----
 
-// Cross-boundary contracts live in types.ts (T66); re-exported here so existing `./db` imports
+// Cross-boundary contracts live in types.ts; re-exported here so existing `./db` imports
 // (server.ts, tests) keep resolving them.
 import type { Message, Chat, ChatSummary, RagSourceConfig } from "./types";
 export type { Message, Chat, ChatSummary, RagSourceConfig } from "./types";
@@ -92,7 +92,7 @@ export const toPgTextArray = (arr: string[] | undefined): string =>
 // and insert/query it as `${toPgVector(e)}::halfvec`.
 export const toPgVector = (v: number[]): string => "[" + v.join(",") + "]";
 
-// Embedding model + dimension (T53), centralized so ingest, query, and schema stay in lockstep.
+// Embedding model + dimension, centralized so ingest, query, and schema stay in lockstep.
 // Default text-embedding-3-small @1536 dims — ~6.5x cheaper API + half the storage of the old
 // -large@3072, at a small retrieval-quality cost. Overridable via env, but stored and query vectors
 // must come from the same model: switching EMBED_MODEL means refreshing every source, and changing
@@ -221,7 +221,7 @@ const chatRowToSummary = (c: any): ChatSummary => ({
   tags: c.tags ?? [],
 });
 
-// Pagination model (T51): the sidebar groups by folder + pins the curated set, so page 1 loads
+// Pagination model: the sidebar groups by folder + pins the curated set, so page 1 loads
 // ALL pinned-or-foldered chats of a view (bounded, keeps grouping correct) and the client then
 // lazy-loads the flat tail of unpinned/unfoldered "recents" via keyset cursor.
 
@@ -330,7 +330,7 @@ export async function saveChatForUser(
   }
 }
 
-// Append-only message save (T52). The client sends only the turn's new messages instead of the
+// Append-only message save. The client sends only the turn's new messages instead of the
 // whole conversation — that re-transmission was the cost. Server-side this is a transactional
 // read-modify-write (FOR UPDATE guards concurrent appends): the `messages` column stores a
 // JSON-encoded array (see parseMessages), not a native jsonb array, so we can't `||`-append in
@@ -386,7 +386,7 @@ export type RefreshRotation =
   | { status: "reuse" }
   | { status: "invalid" };
 
-// Rotate a refresh token, single-use, with stolen-token reuse detection (T50). A token is
+// Rotate a refresh token, single-use, with stolen-token reuse detection. A token is
 // marked used (not deleted) on rotation; replaying an already-used token outside a brief grace
 // window is treated as a breach and revokes the ENTIRE family (the whole login lineage), so a
 // thief and the legitimate client are both forced to re-authenticate. The grace window absorbs
@@ -574,7 +574,7 @@ export async function insertChunks(source: string, chunks: NewChunk[]): Promise<
   return insertChunksWith(sql, source, chunks);
 }
 
-// Transactional full-replace (T36): swap a source's chunks atomically so concurrent /ask
+// Transactional full-replace: swap a source's chunks atomically so concurrent /ask
 // readers never see an empty source mid-rebuild. Returns the new chunk count.
 export async function replaceChunks(source: string, chunks: NewChunk[]): Promise<number> {
   if (!sql) return 0;

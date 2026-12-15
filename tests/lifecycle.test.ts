@@ -2,7 +2,7 @@ import { describe, expect, test, beforeEach } from "bun:test";
 import { EventEmitter } from "node:events";
 import { shutdown, installSignalHandlers, resetShutdownForTests } from "../lifecycle";
 
-describe("lifecycle: graceful shutdown (T71)", () => {
+describe("lifecycle: graceful shutdown", () => {
   beforeEach(() => resetShutdownForTests());
 
   test("drains the server, closes the DB, then exits 0", async () => {

@@ -1,6 +1,6 @@
--- Runs once when the Postgres data volume is first initialized (T30).
+-- Runs once when the Postgres data volume is first initialized.
 -- Guarantees the pgvector extension is present before the app connects.
--- The app's initDb() also runs `CREATE EXTENSION IF NOT EXISTS vector` (T31),
+-- The app's initDb() also runs `CREATE EXTENSION IF NOT EXISTS vector`,
 -- so this is belt-and-suspenders, but it makes a fresh container immediately ready.
 CREATE EXTENSION IF NOT EXISTS vector;
 

@@ -1,15 +1,15 @@
 // client-utils.ts — pure, DOM-free frontend helpers extracted from main.ts so they can be
-// unit-tested (T27). Nothing here may touch `window`/`document` or module state; keep it that
+// unit-tested. Nothing here may touch `window`/`document` or module state; keep it that
 // way so `tests/client-utils.test.ts` can import it directly under Bun.
 
-// Escape a string for safe interpolation into HTML (T4/T42).
+// Escape a string for safe interpolation into HTML.
 export function htmlEscape(s: unknown): string {
   return String(s).replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string)
   );
 }
 
-// Shared SSE reader: streams the decoder + buffers partial lines across reads (fixes T11),
+// Shared SSE reader: streams the decoder + buffers partial lines across reads,
 // invoking onEvent for each parsed `data:` frame. Stops at `[DONE]`.
 //
 // Resolves true only if the stream ended with [DONE]; false means it was cut off early.
@@ -35,7 +35,7 @@ export async function readSSE(res: Response, onEvent: (data: any) => void): Prom
 }
 
 // Parse a date to ms, treating null/missing/invalid as 0 — so comparators never return NaN
-// (which corrupts Array.sort ordering). A pinned chat can have a null pinnedAt. (T13)
+// (which corrupts Array.sort ordering). A pinned chat can have a null pinnedAt.
 export function dateMs(d: string | null | undefined): number {
   const t = d ? new Date(d).getTime() : 0;
   return Number.isNaN(t) ? 0 : t;
@@ -44,7 +44,7 @@ export function dateMs(d: string | null | undefined): number {
 // Wrap occurrences of `query` in <mark> for search-result highlighting (case-insensitive).
 // The output is written to innerHTML, so `text` is HTML-escaped FIRST (a chat title is
 // user-controlled — e.g. a renamed chat could carry markup); the only HTML in the result is
-// the <mark> wrapper this adds (T28). The query is escaped the same way so matching stays
+// the <mark> wrapper this adds. The query is escaped the same way so matching stays
 // consistent against the escaped text, then regex-escaped for the literal match.
 export function highlightMatch(text: string, query: string): string {
   const safe = htmlEscape(text);

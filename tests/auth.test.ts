@@ -25,7 +25,7 @@ describe("auth: password hashing", () => {
   });
 });
 
-describe("auth: password policy (T49)", () => {
+describe("auth: password policy", () => {
   test("accepts a reasonable password", () => {
     expect(validatePassword("correct horse battery")).toBeNull();
     expect(validatePassword("Tr0ub4dour&3")).toBeNull();

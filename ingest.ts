@@ -1,5 +1,5 @@
 // ingest.ts — Scrape (Puppeteer) → rag_pages → extract → chunk → embed → rag_chunks.
-// All RAG data lives in Postgres/pgvector (no folders, no LanceDB). Raw scraped pages are
+// All RAG data lives in Postgres/pgvector (nothing on disk). Raw scraped pages are
 // kept in rag_pages so extraction/chunking can be re-run without re-crawling.
 import "dotenv/config";
 import { load } from "cheerio";
@@ -22,7 +22,7 @@ const MIN_DOC_CHARS = 200;     // skip pages shorter than this
 const MIN_CHUNK_CHARS = 300;
 const CHUNK_SIZE = 1200;
 const CHUNK_OVERLAP = 150;
-const DEFAULT_MAX_PAGES = 500; // crawl safety cap (T17) — prevents runaway crawls
+const DEFAULT_MAX_PAGES = 500; // crawl safety cap — prevents runaway crawls
 
 export type ProgressCallback = (stage: string, message: string, progress?: number) => void;
 
@@ -50,7 +50,7 @@ export function unionUrls(existing: string[] = [], incoming: string[] = []): str
  * ------------------------------------------------------- */
 
 // Strip MDX/Markdown noise that pollutes retrieval: YAML frontmatter, real ESM import/export
-// statements, and JSX tags (T18). Code (fenced + inline) is left untouched so generics/
+// statements, and JSX tags. Code (fenced + inline) is left untouched so generics/
 // operators/code samples (e.g. Array<string>, a<b) survive into the embeddings.
 export function extractMarkdown(raw: string): string {
   const stripProse = (t: string): string =>

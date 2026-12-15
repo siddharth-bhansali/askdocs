@@ -36,13 +36,13 @@ export const authRoutes = {
 
       // Hash before the existence checks so a taken email and a free one cost ~the same
       // (argon2 dominates the request), closing the timing oracle that would otherwise
-      // reveal which emails are registered (T48).
+      // reveal which emails are registered.
       const passwordHash = await hashPassword(password);
 
       // Every "can't create this account" case returns the SAME generic error — a taken
       // email, a taken username, and a unique-constraint race are indistinguishable — so
       // signup can't be used to probe which emails/usernames exist, the same way login
-      // never reveals whether the email or the password was wrong (T48).
+      // never reveals whether the email or the password was wrong.
       if (await getUserByEmail(email) || (username && await isUsernameTaken(username, NIL_UUID))) {
         return json({ error: SIGNUP_GENERIC_ERROR }, 400);
       }
@@ -110,7 +110,7 @@ export const authRoutes = {
   },
 
   // Rotates the refresh token. Reads it from the httpOnly cookie (browser), falling back to a
-  // JSON body for API clients / tests (T5).
+  // JSON body for API clients / tests.
   "/auth/refresh": {
     POST: async (req: Request) => {
       if (!dbReady) return json({ error: "Auth not configured" }, 503);
@@ -125,7 +125,7 @@ export const authRoutes = {
       const rotation = await rotateRefreshToken(hashRefreshToken(refresh_token), REUSE_GRACE_MS);
       if (rotation.status === "reuse") {
         // Stolen-token replay: the whole family was just revoked in the DB. Clear cookies and
-        // force re-authentication (T50).
+        // force re-authentication.
         return new Response(JSON.stringify({ error: "Session revoked — please sign in again." }), { status: 401, headers: sessionCookieHeaders(req) });
       }
       if (rotation.status !== "ok") {
@@ -142,7 +142,7 @@ export const authRoutes = {
     },
   },
 
-  // Revoke the refresh token server-side and clear both session cookies (T5).
+  // Revoke the refresh token server-side and clear both session cookies.
   "/auth/logout": {
     POST: async (req: Request) => {
       const refresh_token = parseCookies(req)[REFRESH_COOKIE];

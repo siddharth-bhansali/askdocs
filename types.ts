@@ -1,5 +1,5 @@
 // Shared types across the server (db.ts/server.ts) and client (main.ts) so the two sides of the
-// wire contract can't drift (T66). These are pure type declarations — `import type` from here
+// wire contract can't drift. These are pure type declarations — `import type` from here
 // erases at build time, so importing in the browser bundle adds no runtime code.
 
 // A single chat message. role/content are the wire essentials; the rest are UI state persisted

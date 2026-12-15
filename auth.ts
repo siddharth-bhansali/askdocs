@@ -1,4 +1,4 @@
-// auth.ts — self-hosted auth primitives (replaces Supabase Auth)
+// auth.ts — self-hosted auth primitives
 // Password hashing (Bun.password / argon2id), HS256 JWT (Web Crypto),
 // and opaque refresh tokens hashed for storage.
 import { log } from "./log";

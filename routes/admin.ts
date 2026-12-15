@@ -1,4 +1,4 @@
-// routes/admin.ts — admin-only RAG source management (T39): list/create/update/delete sources,
+// routes/admin.ts — admin-only RAG source management: list/create/update/delete sources,
 // trigger refresh, and auto-generate suggestion chips. Every handler gates on requireAdmin;
 // submitted URLs pass the SSRF guard; (re-)ingests run as detached background jobs.
 import type { BunRequest } from "bun";

@@ -1,4 +1,4 @@
-# Local Postgres + pgvector for askdocs (T30).
+# Local Postgres + pgvector for askdocs.
 #
 # DBngin's PostgreSQL 17 cannot install pgvector (the `vector` extension isn't
 # available there), so the RAG embeddings live in this container instead. The

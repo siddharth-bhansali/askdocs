@@ -24,7 +24,7 @@ if (!dbReady) {
 }
 
 // No default sources are seeded — rag_sources is the single source of truth and starts
-// empty. Sources (and their config) are created exclusively via the admin panel (T39/T40),
+// empty. Sources (and their config) are created exclusively via the admin panel,
 // so /rags reflects only what actually exists in the DB.
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -46,5 +46,5 @@ export const server = Bun.serve({
 
 log.info("server.started", { url: `http://localhost:${server.port}`, port: server.port });
 
-// Graceful shutdown (T71) — see lifecycle.ts.
+// Graceful shutdown — see lifecycle.ts.
 installSignalHandlers(server, sql);

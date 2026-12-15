@@ -13,7 +13,7 @@ import { rateLimit } from "../rate-limit";
 import { clientKey, TITLE_RATE_LIMIT, RATE_WINDOW_MS, type IpSource } from "../request";
 import { log, logOpenAIUsage } from "../log";
 
-// Sidebar pagination (T51).
+// Sidebar pagination.
 const CHAT_PAGE_SIZE = 50;
 const CHAT_SEARCH_LIMIT = 50;
 
@@ -40,7 +40,7 @@ export const chatRoutes = {
       const { user } = await getUserFromRequest(req);
       if (!user) return json({ chats: [], nextCursor: null }); // anonymous: empty page
 
-      // Keyset-paginated (T51): page 1 (no cursor) returns the curated pinned/foldered set plus
+      // Keyset-paginated: page 1 (no cursor) returns the curated pinned/foldered set plus
       // the first page of recents; later pages return only the next recents slice.
       const url = new URL(req.url);
       const archived = url.searchParams.get("archived") === "1";
@@ -124,7 +124,7 @@ export const chatRoutes = {
     },
   },
 
-  // Server-side search (T51) covers ALL of a user's chats, not just the lazily-loaded sidebar
+  // Server-side search covers ALL of a user's chats, not just the lazily-loaded sidebar
   // pages. Declared before /chats/:id so the static path wins over the param route.
   "/chats/search": {
     GET: async (req: Request) => {
@@ -137,7 +137,7 @@ export const chatRoutes = {
     },
   },
 
-  // Append a turn's new messages without re-sending the whole conversation (T52).
+  // Append a turn's new messages without re-sending the whole conversation.
   "/chats/:id/messages": {
     POST: async (req: BunRequest<"/chats/:id/messages">) => {
       const { user } = await getUserFromRequest(req);

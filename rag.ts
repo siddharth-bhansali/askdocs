@@ -9,17 +9,16 @@ import { log, logOpenAIUsage } from "./log";
 let openaiClient: OpenAI | null = null;
 let openaiTestClient: any = null;
 
-// Lazily construct the OpenAI client on first use (T54): the server boots without paying for
+// Lazily construct the OpenAI client on first use: the server boots without paying for
 // (or requiring) it — handy for auth/admin-only work and CI — and it sidesteps the browser-env
-// detection that makes `new OpenAI()` throw when a DOM is registered in-process (the blocker
-// hit in T27).
+// detection that makes `new OpenAI()` throw when a DOM is registered in-process.
 export function getOpenAI(): OpenAI {
   if (openaiTestClient) return openaiTestClient;
   return (openaiClient ??= new OpenAI());
 }
 
 // Test seam: swap the OpenAI client for a fake so /ask, /generate-title, getContext and the
-// suggestion route can be covered without real API calls or cost (T27). Mirrors ingest.ts's
+// suggestion route can be covered without real API calls or cost. Mirrors ingest.ts's
 // setEmbedderForTests.
 export function setOpenAIForTests(fake: any): void {
   openaiTestClient = fake ?? null;
@@ -62,7 +61,7 @@ export function buildCitedContext(chunks: Pick<ContextChunk, "url" | "text">[]):
 
 // Resolve which source to use: the requested one, else the first configured source, else ""
 // (no sources exist). Replaces the old hardcoded "tailwind" default, left over from the seeded
-// sources removed in the pgvector pivot (T67).
+// sources removed in the pgvector pivot.
 export async function resolveRagName(rag?: string): Promise<string> {
   if (rag && rag.trim()) return rag.trim();
   return (await listSources())[0]?.name ?? "";

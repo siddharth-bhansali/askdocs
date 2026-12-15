@@ -8,7 +8,7 @@ import {
   type NewChunk,
 } from "../db";
 
-// Exercises the T31/T32 pgvector data layer against the live DATABASE_URL (the Docker
+// Exercises the pgvector data layer against the live DATABASE_URL (the Docker
 // pgvector container). Skipped when no DB is configured.
 const HAS_DB = !!process.env.DATABASE_URL;
 const d = HAS_DB ? describe : describe.skip;
@@ -20,7 +20,7 @@ const vec = (pattern: (i: number) => number): number[] =>
 const vecA = vec((i) => (i % 3 === 0 ? 1 : 0)); // non-overlapping with vecB -> orthogonal
 const vecB = vec((i) => (i % 3 === 1 ? 1 : 0));
 
-d("db: pgvector RAG store (T31/T32)", () => {
+d("db: pgvector RAG store", () => {
   beforeAll(async () => {
     await initDb();          // idempotent — creates the extension + rag tables + HNSW index
     await deleteSource(SRC); // clean slate from any prior run

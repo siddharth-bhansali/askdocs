@@ -175,7 +175,7 @@ header p {
     background: var(--c-surface-1);
 }
 
-/* Theme toggle (T20) — matches the playground toggle; icon swaps with the active theme. */
+/* Theme toggle — matches the playground toggle; icon swaps with the active theme. */
 .theme-toggle {
     flex-shrink: 0;
     display: flex;
@@ -670,7 +670,7 @@ header p {
     color: var(--c-border-2);
 }
 
-/* Stop-generating mode (T55): the send button turns into a stop control while streaming. */
+/* Stop-generating mode: the send button turns into a stop control while streaming. */
 #askBtn.streaming {
     color: var(--c-danger, #ef4444);
     border-color: var(--c-danger, #ef4444);
@@ -689,7 +689,7 @@ header p {
     color: var(--c-text-muted);
 }
 
-/* Regenerate control on the latest assistant answer (T55). */
+/* Regenerate control on the latest assistant answer. */
 .regenerate-btn {
     display: inline-flex;
     align-items: center;
@@ -2625,7 +2625,7 @@ header p {
 }
 
 /* ============================================================================
-   Responsive layout (T19). Phones/tablets: full-width chat; the sidebar becomes a
+   Responsive layout. Phones/tablets: full-width chat; the sidebar becomes a
    fixed overlay (collapsed to a 48px strip by default on mobile — see main.ts), and the
    playground opens full-screen. Desktop layout is unchanged above these breakpoints.
    ============================================================================ */

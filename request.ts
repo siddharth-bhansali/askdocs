@@ -8,12 +8,12 @@ import { rateLimit, rateLimitPeek, rateLimitReset } from "./rate-limit";
 // Route handlers annotate their 2nd (server) arg with this.
 export interface IpSource { requestIP(req: Request): { address: string } | null }
 
-// OpenAI-backed open endpoints (T2) — intentionally usable by guests, so capped per IP.
+// OpenAI-backed open endpoints — intentionally usable by guests, so capped per IP.
 export const ASK_RATE_LIMIT = 20;     // /ask requests per window
 export const TITLE_RATE_LIMIT = 30;   // /generate-title requests per window
 export const RATE_WINDOW_MS = 60_000; // 1 minute
 
-// Auth brute-force / credential-stuffing limits (T46): per-IP (mass attempts from one host) and
+// Auth brute-force / credential-stuffing limits: per-IP (mass attempts from one host) and
 // per-email (brute-forcing one account). Only *failed* logins count; a success clears the email.
 const AUTH_IP_LIMIT = 30;
 export const AUTH_EMAIL_LIMIT = 5;

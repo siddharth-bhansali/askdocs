@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-// Graceful shutdown (T71) is signal-driven, so it can only be exercised on a platform with real
+// Graceful shutdown is signal-driven, so it can only be exercised on a platform with real
 // POSIX signals — Windows has no SIGTERM and `kill` there just TerminateProcess's the server
 // without ever invoking the handler. Also needs a DB so the server boots past initDb(). Runs in
 // CI (Linux) and skips locally on Windows.
 const RUNNABLE = process.platform !== "win32" && !!process.env.DATABASE_URL;
 const d = RUNNABLE ? describe : describe.skip;
 
-d("server: graceful shutdown (T71)", () => {
+d("server: graceful shutdown", () => {
   test("SIGTERM drains in-flight work and exits cleanly (code 0)", async () => {
     const port = 3517;
     const proc = Bun.spawn(["bun", "server.ts"], {

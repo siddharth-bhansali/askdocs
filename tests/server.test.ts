@@ -27,7 +27,7 @@ if (HAS_DB) {
 }
 
 // A fake OpenAI client: deterministic embeddings + streamed/non-streamed chat completions,
-// so the OpenAI-backed routes can be tested without real API calls (T27). Routes are told
+// so the OpenAI-backed routes can be tested without real API calls. Routes are told
 // apart by their system-prompt text.
 const FAKE_EMBEDDING = Array.from({ length: EMBED_DIM }, () => 0.01);
 const fakeOpenAI = {
@@ -63,7 +63,7 @@ const req = (method: string, path: string, body?: unknown, token?: string) =>
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
-// Tokens live ONLY in Set-Cookie now (T5), never in the body — pull them from the response.
+// Tokens live ONLY in Set-Cookie now, never in the body — pull them from the response.
 const setCookie = (r: Response, name: string): string => {
   const hit = r.headers.getSetCookie().find((c) => c.startsWith(`${name}=`));
   return hit ? hit.slice(name.length + 1).split(";")[0] : "";
@@ -101,7 +101,7 @@ suite("server: auth + chat HTTP contract", () => {
     expect(d.profile.username).toBe(usernameA);
   });
 
-  test("signup rejects short / common passwords + missing fields (T49)", async () => {
+  test("signup rejects short / common passwords + missing fields", async () => {
     expect((await req("POST", "/auth/signup", { email: `s_${stamp}@x.co`, password: "123" })).status).toBe(400);
     expect((await req("POST", "/auth/signup", { email: `s2_${stamp}@x.co`, password: "password" })).status).toBe(400);
     expect((await req("POST", "/auth/signup", { email: "", password: "" })).status).toBe(400);
@@ -111,7 +111,7 @@ suite("server: auth + chat HTTP contract", () => {
     expect((await req("POST", "/auth/signup", { email: emailA, password: "pw123456" })).status).toBe(400);
   });
 
-  test("signup returns one generic error for a taken email OR username (no enumeration) (T48)", async () => {
+  test("signup returns one generic error for a taken email OR username (no enumeration)", async () => {
     // Taken email + fresh username vs. fresh email + taken username must be indistinguishable.
     const r1 = await req("POST", "/auth/signup", { email: emailA, password: "pw123456", username: `fresh1_${stamp}` });
     const r2 = await req("POST", "/auth/signup", { email: `fresh_${stamp}@example.com`, password: "pw123456", username: usernameA });
@@ -131,7 +131,7 @@ suite("server: auth + chat HTTP contract", () => {
     expect(r.status).toBe(200);
     expect(setCookie(r, "access_token")).toBeTruthy();
     expect(d.user.id).toBe(userIdA);
-    expect(d.session).toBeUndefined(); // tokens live only in the httpOnly cookie (T5)
+    expect(d.session).toBeUndefined(); // tokens live only in the httpOnly cookie
   });
 
   test("login fails on wrong password / missing fields", async () => {
@@ -139,7 +139,7 @@ suite("server: auth + chat HTTP contract", () => {
     expect((await req("POST", "/auth/login", { email: emailA })).status).toBe(400);
   });
 
-  test("login locks out an email after repeated failures, then 429s (T46)", async () => {
+  test("login locks out an email after repeated failures, then 429s", async () => {
     const victim = `victim_${stamp}@example.com`;
     for (let i = 0; i < AUTH_EMAIL_LIMIT; i++) {
       expect((await req("POST", "/auth/login", { email: victim, password: "wrong" })).status).toBe(401);
@@ -149,7 +149,7 @@ suite("server: auth + chat HTTP contract", () => {
     expect(Number(blocked.headers.get("Retry-After"))).toBeGreaterThan(0);
   });
 
-  // --- security headers + CSP (T47) ---
+  // --- security headers + CSP ---
   test("responses carry the security headers + a strict, hashed CSP", async () => {
     const r = await req("GET", "/auth/me");
     expect(r.headers.get("X-Content-Type-Options")).toBe("nosniff");
@@ -165,7 +165,7 @@ suite("server: auth + chat HTTP contract", () => {
     expect(csp.match(/script-src[^;]*/)?.[0]).not.toContain("'unsafe-inline'");
   });
 
-  test("/health reports ok + a live DB ping (T68)", async () => {
+  test("/health reports ok + a live DB ping", async () => {
     const r = await req("GET", "/health");
     expect(r.status).toBe(200);
     const body = await r.json();
@@ -241,7 +241,7 @@ suite("server: auth + chat HTTP contract", () => {
     expect((await req("POST", "/auth/refresh", { refresh_token: "nonexistent" })).status).toBe(401);
   });
 
-  test("refresh detects a stolen-token replay and revokes the whole family (T50)", async () => {
+  test("refresh detects a stolen-token replay and revokes the whole family", async () => {
     const login = await req("POST", "/auth/login", { email: emailA, password: "pw123456" });
     const r1 = setCookie(login, "refresh_token");
     const rot = await req("POST", "/auth/refresh", { refresh_token: r1 });
@@ -255,7 +255,7 @@ suite("server: auth + chat HTTP contract", () => {
     expect((await req("POST", "/auth/refresh", { refresh_token: r2 })).status).toBe(401);
   });
 
-  // --- httpOnly session cookies (T5) ---
+  // --- httpOnly session cookies ---
   test("login sets httpOnly access + refresh cookies", async () => {
     const r = await req("POST", "/auth/login", { email: emailA, password: "pw123456" });
     const setCookies = r.headers.getSetCookie();
@@ -301,7 +301,7 @@ suite("server: auth + chat HTTP contract", () => {
     expect(after.status).toBe(401);
   });
 
-  // --- rate limiting (T2) ---
+  // --- rate limiting ---
   test("rateLimit allows up to the limit, then returns Retry-After seconds", () => {
     const key = `t2_${stamp}`;
     // First 3 calls under a limit of 3 are allowed (null).
@@ -375,7 +375,7 @@ suite("server: auth + chat HTTP contract", () => {
     await req("DELETE", `/chats/${dup.id}`, undefined, tokenA);
   });
 
-  test("append-only message save adds a turn's delta without resending the chat (T52)", async () => {
+  test("append-only message save adds a turn's delta without resending the chat", async () => {
     const created = await (await req("POST", "/chats", {
       title: "Conv", rag: "react", messages: [{ role: "user", content: "q1" }, { role: "assistant", content: "a1" }],
     }, tokenA)).json();
@@ -398,7 +398,7 @@ suite("server: auth + chat HTTP contract", () => {
     await req("DELETE", `/chats/${id}`, undefined, tokenA);
   });
 
-  test("chats paginate by cursor; curated set + server search (T51)", async () => {
+  test("chats paginate by cursor; curated set + server search", async () => {
     // Seed: 3 recents (unpinned/unfoldered) + 1 pinned + 1 foldered.
     const ids: string[] = [];
     for (let i = 0; i < 3; i++) {
@@ -459,7 +459,7 @@ suite("server: auth + chat HTTP contract", () => {
     expect((await req("POST", "/generate-title", {})).status).toBe(400);
   });
 
-  test("admin RAG endpoints: gating, validation, and SSRF guard (T39)", async () => {
+  test("admin RAG endpoints: gating, validation, and SSRF guard", async () => {
     // Anonymous and non-admin are rejected.
     expect((await req("GET", "/admin/sources")).status).toBe(403);
     expect((await req("GET", "/admin/sources", undefined, tokenA)).status).toBe(403);
@@ -486,7 +486,7 @@ suite("server: auth + chat HTTP contract", () => {
     await sql`UPDATE users SET is_admin = false WHERE id = ${userIdA}`;
   });
 
-  test("admin RAG endpoints: PUT config, refresh guards, suggest validation (T39/T27)", async () => {
+  test("admin RAG endpoints: PUT config, refresh guards, suggest validation", async () => {
     const src = `admincfg_${stamp}`;
 
     // Mutations are admin-gated too (userA is non-admin at this point).
@@ -537,7 +537,7 @@ suite("server: auth + chat HTTP contract", () => {
     await sql`UPDATE users SET is_admin = false WHERE id = ${userIdA}`;
   });
 
-  // --- OpenAI-backed routes via the test seam (T27) ---
+  // --- OpenAI-backed routes via the test seam ---
   test("/ask streams metadata + content + followups (mocked OpenAI)", async () => {
     setOpenAIForTests(fakeOpenAI);
     const src = `asktest_${stamp}`;
@@ -564,7 +564,7 @@ suite("server: auth + chat HTTP contract", () => {
     expect(text).toBe("Hello world");             // streamed deltas, in order
     expect(events.find((e) => e.type === "followups")?.questions).toEqual(["q1", "q2", "q3"]);
 
-    // No rag → resolve to a configured source instead of the old hardcoded "tailwind" (T67).
+    // No rag → resolve to a configured source instead of the old hardcoded "tailwind".
     const noRag = await req("POST", "/ask", { messages: [{ role: "user", content: "hi" }] });
     expect(noRag.status).toBe(200);
     await readSSE(noRag, () => {});
@@ -620,7 +620,7 @@ suite("server: auth + chat HTTP contract", () => {
     ]) expect((await req("POST", "/ask", body)).status).toBe(400);
   });
 
-  test("/ask aborts the upstream OpenAI stream when the client disconnects (T55)", async () => {
+  test("/ask aborts the upstream OpenAI stream when the client disconnects", async () => {
     let sawAbort = false;
     const slowOpenAI = {
       embeddings: { create: async () => ({ data: [{ embedding: FAKE_EMBEDDING }] }) },

@@ -1,6 +1,6 @@
-// http.ts — HTTP response layer: security headers + CSP (T47), static-file serving, and the
+// http.ts — HTTP response layer: security headers + CSP, static-file serving, and the
 // small JSON/SSE/429 response constructors. The strict first-party CSP is defense-in-depth over
-// the markdown sanitization (T4/T28); the only inline script is the no-FOUC theme setter in
+// the markdown sanitization; the only inline script is the no-FOUC theme setter in
 // index.html's <head>, allowed by hash (recomputed from the file at startup so editing it can't
 // silently drift the policy) rather than 'unsafe-inline'. The playground preview is deliberately
 // NOT covered here — it renders in a sandboxed iframe at /preview with its own relaxed CSP.

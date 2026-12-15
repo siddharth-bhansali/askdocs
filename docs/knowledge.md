@@ -42,31 +42,28 @@ Sources are **not hardcoded** — they are created and managed at runtime from a
 ## Project Structure
 
 ```
-E:\Demo\askdocs/
-├── server.ts          # Backend API server (Bun.serve with routes) + admin routes + ingest jobs
-├── db.ts              # Postgres data layer (Bun.sql): users, chats, refresh tokens, rag_* tables
-├── auth.ts            # Self-hosted auth: argon2 hashing, JWT sign/verify, refresh tokens
-├── main.ts            # Frontend application (vanilla TS) + admin panel UI
-├── client-utils.ts    # Pure, DOM-free frontend helpers (htmlEscape/readSSE/dateMs/…) — unit-tested
-├── ingest.ts          # Ingest pipeline library (scrape/extract/chunk/embed) — driven by /admin
-├── relevance.ts       # Cosine-distance → confidence calibration + relevance threshold
-├── rag-config.ts      # normalizeRagName() slug helper (per-source config now lives in the DB)
-├── index.html         # Main HTML page (chat + modals + admin view)
-├── style.css          # Application styles (dark theme)
-├── main.css           # highlight.js theme
-├── main.js            # Compiled frontend bundle (generated)
-├── package.json       # Dependencies and scripts
-├── tsconfig.json      # TypeScript configuration
-├── .env / .env.example
-├── docker-compose.yml # Bundled pgvector/pgvector:pg18 Postgres
-├── tests/             # bun:test suite (auth, db, server, ingest, ...)
-└── docs/
-    ├── knowledge.md          # This file
-    ├── ideas.md              # Feature roadmap and ideas
-    └── auth-implementation.md # Authentication implementation notes
+askdocs/
+├── server.ts          # Entry point: boots the DB, combines the routes, graceful shutdown
+├── routes/            # HTTP handlers: app, auth, chats, ask, admin
+├── http.ts            # Security headers, CSP, static files, JSON/SSE responses
+├── session.ts, cookies.ts, auth.ts      # Sessions, cookies, password hashing, JWT
+├── request.ts, rate-limit.ts            # Client IP and rate limiting
+├── rag.ts, relevance.ts                 # OpenAI client, retrieval, citations, relevance score
+├── ingest.ts, ingest-jobs.ts, ssrf.ts   # Crawl/extract/chunk/embed pipeline, background jobs, URL guard
+├── rag-config.ts      # normalizeRagName() slug helper
+├── db.ts, migrations/ # Data layer and schema
+├── lifecycle.ts, log.ts                 # Shutdown and structured logging
+├── main.ts            # Frontend application and admin panel
+├── client-utils.ts    # Pure, DOM-free frontend helpers
+├── types.ts           # Types shared by server and client
+├── index.html, style.css
+├── main.js, main.css  # Build output (not in git)
+├── scripts/           # `bun run setup` and `bun run make-admin`
+├── tests/             # bun:test suite
+└── docs/              # This file and README images
 ```
 
-There are **no on-disk ingest intermediates** (`scraped/`, `extracted/`, `chunks/`, `lancedb/`, `rag-meta/`). All ingest state lives in Postgres (`rag_pages`, `rag_chunks`, `rag_sources`). These folders existed under the old LanceDB + folder-pipeline design and were removed.
+All ingest state lives in Postgres (`rag_pages`, `rag_chunks`, `rag_sources`); nothing is written to disk.
 
 ---
 
@@ -107,14 +104,14 @@ The main API server using Bun's modern routing API.
 | POST | `/preview` | — | Render playground HTML in a sandboxed document |
 | GET | `/health` | — | Server and database status |
 
-> **Auth transport (T5):** the browser authenticates via an **httpOnly `access_token` cookie** (`SameSite=Strict`, `Secure` over HTTPS); the refresh cookie is scoped to `Path=/auth`. An `Authorization: Bearer` header is accepted as a fallback for non-browser clients/tests, so "Cookie" rows above also work with a Bearer token. Tokens never touch `localStorage`.
+> **Auth transport:** the browser authenticates via an **httpOnly `access_token` cookie** (`SameSite=Strict`, `Secure` over HTTPS); the refresh cookie is scoped to `Path=/auth`. An `Authorization: Bearer` header is accepted as a fallback for non-browser clients/tests, so "Cookie" rows above also work with a Bearer token. Tokens never touch `localStorage`.
 
 **Helper functions:**
 - `json(data, status)` — JSON response
 - `getContext(question, ragName)` — embeds the query and runs the pgvector search; returns context + `bestDistance`/`avgDistance`/`isRelevant`
 - `getAvailableRags()` — list sources from `rag_sources`, purely DB-driven (label falls back to the capitalized name; no hardcoded defaults)
-- `rateLimit(key, limit, windowMs)` / `clientKey(req)` — in-memory fixed-window limiter (T2) for the open OpenAI endpoints `/ask` (20/min) + `/generate-title` (30/min), keyed by client IP (`X-Forwarded-For` only counts when `TRUST_PROXY_HOPS` is set); returns `429` + `Retry-After` over the limit. Keeps guest mode open without exposing an unbounded cost vector.
-- `setOpenAIForTests(fake)` — test seam (T27) that swaps the module-level `openai` client so `/ask`, `/generate-title`, `getContext`, and `/admin/suggest` are testable without real API calls (mirrors `ingest.ts`'s `setEmbedderForTests`).
+- `rateLimit(key, limit, windowMs)` / `clientKey(req)` — in-memory fixed-window limiter for the open OpenAI endpoints `/ask` (20/min) + `/generate-title` (30/min), keyed by client IP (`X-Forwarded-For` only counts when `TRUST_PROXY_HOPS` is set); returns `429` + `Retry-After` over the limit. Keeps guest mode open without exposing an unbounded cost vector.
+- `setOpenAIForTests(fake)` — test seam that swaps the module-level `openai` client so `/ask`, `/generate-title`, `getContext`, and `/admin/suggest` are testable without real API calls (mirrors `ingest.ts`'s `setEmbedderForTests`).
 - `getUserFromRequest(req)` — resolve the user from the `access_token` cookie (Bearer-header fallback)
 - `parseCookies(req)` / `sessionCookieHeaders(req, session?)` / `jsonWithSession(...)` — cookie parse + Set-Cookie builders (set on login/signup/refresh, cleared on logout/failed refresh)
 - `requireAdmin(req)` — session verify **plus** a live `users.is_admin` DB read per request (so demotion takes effect immediately, not at JWT expiry)
@@ -161,11 +158,11 @@ OpenAI embeddings are unit vectors; pgvector cosine distance = `1 − cos` (rang
 - `WEAK_DISTANCE = 0.725` (~cos 0.275) → 0%
 - `RELEVANCE_THRESHOLD = 0.65` — best-hit distance at/above which retrieval is treated as low-relevance and the model is warned not to fabricate.
 
-`scoreToConfidence(bestDistance)` maps to 0–100%; `isRelevantDistance(bestDistance)` is the boolean gate. Confidence is driven by the **best** hit, not the average. (These are the old LanceDB squared-L2 constants halved — same calibration, cosine operator.)
+`scoreToConfidence(bestDistance)` maps to 0–100%; `isRelevantDistance(bestDistance)` is the boolean gate. Confidence is driven by the **best** hit, not the average.
 
 ### rag-config.ts
 
-Reduced to a single helper: `normalizeRagName(name)` → lowercase slug (`[^a-z0-9]` → `_`), the source key used by the read/write/remove paths. The old hardcoded `ragConfigs` map, `getRagConfig`, and the LanceDB table-name helpers (`resolveTableName`/`tableNameToRag`/`TABLE_PREFIX`) were removed with the pgvector migration.
+A single helper: `normalizeRagName(name)` → lowercase slug (`[^a-z0-9]` → `_`), the source key used by the read/write/remove paths.
 
 ---
 
@@ -384,8 +381,8 @@ A source left mid-ingest (e.g. server restart) is reset to `error` on boot — r
 
 1. **Bun over Node.js**: faster startup, native TypeScript, built-in bundler.
 2. **Vanilla TS over React**: simpler deployment, smaller bundle, no framework overhead.
-3. **pgvector over a separate vector DB**: one Postgres for chats *and* embeddings — single backup/connection, transactional `rag_pages`/`rag_chunks`, no embedded file store to ship. (Migrated off LanceDB.)
-4. **Self-hosted auth over a provider**: full control of the user table (incl. `is_admin`), no external dependency. (Migrated off Supabase.)
+3. **pgvector over a separate vector DB**: one Postgres for chats *and* embeddings — single backup/connection, transactional `rag_pages`/`rag_chunks`, no embedded file store to ship.
+4. **Self-hosted auth over a provider**: full control of the user table (incl. `is_admin`), no external dependency.
 5. **Admin panel over an ingest CLI**: sources are runtime data, managed by admins in the browser; ingests run as background jobs with DB-persisted, refresh-surviving progress.
 6. **SSE over WebSocket**: one-directional streaming is sufficient and simpler.
 7. **Guest mode with in-memory storage**: full functionality without login.

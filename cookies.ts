@@ -1,4 +1,4 @@
-// cookies.ts — session-cookie transport (T5). Tokens are delivered as httpOnly cookies so page
+// cookies.ts — session-cookie transport. Tokens are delivered as httpOnly cookies so page
 // JS — and therefore any XSS — can't read them. Same-origin SPA, so SameSite=Strict blocks
 // cross-site requests (strong CSRF protection without a separate token); `Secure` is added only
 // over HTTPS so http://localhost dev still works. The access cookie rides everywhere (Path=/);

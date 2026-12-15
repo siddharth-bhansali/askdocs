@@ -27,5 +27,5 @@ Thumbs.db
 # Bun
 .bun/
 
-# Stray Windows shell-redirect artifact (see tasks.md T24)
+# Stray Windows shell-redirect artifact
 nul

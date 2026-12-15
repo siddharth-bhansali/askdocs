@@ -1,4 +1,4 @@
-// lifecycle.ts — graceful shutdown (T71), decoupled from the server module so it's unit-testable
+// lifecycle.ts — graceful shutdown, decoupled from the server module so it's unit-testable
 // (the signal-driven path otherwise only runs in the Linux spawn test). On SIGTERM/SIGINT: stop
 // accepting connections and drain in-flight requests, then close the DB pool, then exit. A
 // force-timeout backstops a stalled drain (idle keep-alive, a hung request, a slow pool close) so

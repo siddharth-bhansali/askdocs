@@ -64,7 +64,7 @@ integration("db: Postgres data layer", () => {
     expect(typeof u?.password_hash).toBe("string");
   });
 
-  test("is_admin defaults false and is read back after promotion (T38)", async () => {
+  test("is_admin defaults false and is read back after promotion", async () => {
     expect((await getUserById(userId))?.isAdmin).toBe(false);
     expect((await getUserByEmail(email))?.isAdmin).toBe(false);
     await sql!`UPDATE users SET is_admin = true WHERE id = ${userId}`;
@@ -122,7 +122,7 @@ integration("db: Postgres data layer", () => {
     expect(got?.messages).toEqual([]);
   });
 
-  test("chat listing: curated (pinned/foldered), keyset recents, search (T51)", async () => {
+  test("chat listing: curated (pinned/foldered), keyset recents, search", async () => {
     // From the round-trip tests above: one pinned+foldered "Hello" (curated) and one
     // unfoldered/unpinned "Empty" (a recent).
     const curated = await listCuratedChats(userId, false);
@@ -165,7 +165,7 @@ integration("db: Postgres data layer", () => {
     expect(await deleteChatForUser(chatId, userId)).toBe(false); // already gone
   });
 
-  test("refresh tokens: single-use rotation, reuse revokes the family, grace, expiry (T50)", async () => {
+  test("refresh tokens: single-use rotation, reuse revokes the family, grace, expiry", async () => {
     const nowSec = Math.floor(Date.now() / 1000);
 
     // store + rotate once (single-use)
@@ -206,7 +206,7 @@ integration("db: Postgres data layer", () => {
     expect((await rotateRefreshToken(hashRefreshToken(t6), 0)).status).toBe("invalid");
   });
 
-  test("revokeRefreshFamily kills the whole lineage (logout) (T50)", async () => {
+  test("revokeRefreshFamily kills the whole lineage (logout)", async () => {
     const nowSec = Math.floor(Date.now() / 1000);
     const fam = crypto.randomUUID();
     const a = generateRefreshToken();

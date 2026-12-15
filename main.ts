@@ -14,10 +14,10 @@ marked.setOptions({
   gfm: true
 });
 
-// Render untrusted markdown (LLM output) to HTML, then sanitize (T4). `marked` has no
+// Render untrusted markdown (LLM output) to HTML, then sanitize. `marked` has no
 // sanitizer of its own and the result is written straight into innerHTML, so without this a
 // model could emit <script>/<img onerror>/javascript: links and have them execute in-page.
-// The session token now lives in an httpOnly cookie (T5) so a script can't exfiltrate it,
+// The session token now lives in an httpOnly cookie so a script can't exfiltrate it,
 // but injected script would still run with the user's auto-sent cookie (act-on-behalf) and
 // could deface/phish — so this stays essential. DOMPurify strips scripts, event handlers,
 // and dangerous URL schemes while keeping the markup + `class` attributes that highlight.js
@@ -65,7 +65,7 @@ interface AuthState {
 }
 
 // Tokens are no longer held in JS — they live in httpOnly cookies the browser sends
-// automatically on same-origin requests (T5). Auth state here is just the resolved user.
+// automatically on same-origin requests. Auth state here is just the resolved user.
 let authState: AuthState = {
   user: null,
   isAuthenticated: false
@@ -75,7 +75,7 @@ let authState: AuthState = {
 let anonymousChats: Chat[] = [];
 
 // Auth now rides on the httpOnly session cookie, which the browser attaches automatically on
-// same-origin requests — there's no token to add here (T5). Kept as a wrapper so call sites
+// same-origin requests — there's no token to add here. Kept as a wrapper so call sites
 // don't change.
 async function authFetch(url: string, options: RequestInit = {}): Promise<Response> {
   return fetch(url, options);
@@ -204,7 +204,7 @@ async function signup(email: string, password: string, name?: string, username?:
 }
 
 async function logout(): Promise<void> {
-  // Clears the httpOnly cookies + revokes the refresh token server-side (T5).
+  // Clears the httpOnly cookies + revokes the refresh token server-side.
   try { await fetch("/auth/logout", { method: "POST" }); } catch { /* clear locally anyway */ }
   clearAuth();
   anonymousChats = [];
@@ -276,10 +276,10 @@ let suggestionCards = document.querySelectorAll(".suggestion-card") as NodeListO
 // Conversation state
 let conversationHistory: Message[] = [];
 // How many messages are already persisted server-side, so a turn can append just the delta
-// instead of re-sending the whole conversation (T52).
+// instead of re-sending the whole conversation.
 let persistedCount = 0;
 // Aborts the in-flight /ask stream so the send button can double as a "Stop generating"
-// control (T55). isStreaming flips the button between send and stop modes.
+// control. isStreaming flips the button between send and stop modes.
 let askController: AbortController | null = null;
 let isStreaming = false;
 
@@ -297,14 +297,14 @@ function reflectChatUrl(id: string): void {
 let conversationStarted = false;
 const CONTEXT_WARNING_CHARS = 50000; // ~12k tokens, warn when approaching limits
 
-// Chat persistence — Chat/ChatSummary/Message are shared with the server (types.ts, T66).
+// Chat persistence — Chat/ChatSummary/Message are shared with the server (types.ts).
 
 let currentChatId: string | null = null;
 let chatList: ChatSummary[] = [];
 let showArchived = false;
 let collapsedFolders: Set<string> = new Set();
 let sidebarFilter = "";
-// Sidebar pagination state (T51): cursor for the next page of recents, plus a load guard.
+// Sidebar pagination state: cursor for the next page of recents, plus a load guard.
 let chatsCursor: string | null = null;
 let loadingMore = false;
 let chatsObserver: IntersectionObserver | null = null;
@@ -363,8 +363,8 @@ async function generateTitle(message: string): Promise<string> {
 }
 
 // forceFull overwrites the whole message array instead of appending the delta — needed when a
-// turn REPLACES history rather than extending it (e.g. regenerate, T55), which the append-only
-// path (T52) can't express.
+// turn REPLACES history rather than extending it (e.g. regenerate), which the append-only
+// path can't express.
 async function saveCurrentChat(forceFull = false): Promise<void> {
   if (conversationHistory.length === 0) return;
 
@@ -411,7 +411,7 @@ async function saveCurrentChat(forceFull = false): Promise<void> {
 
   // Authenticated mode. First save (nothing persisted) or a regenerate: full upsert with the
   // client-minted id — creates the chat or replaces its whole array. Otherwise append just this
-  // turn's new messages (T52).
+  // turn's new messages.
   if (isNewChat || forceFull) {
     const res = await authFetch("/chats", {
       method: "POST",
@@ -440,7 +440,7 @@ async function saveCurrentChat(forceFull = false): Promise<void> {
   await loadChatList();
 }
 
-// Save the in-memory guest chats to the now-authenticated account (T21). The anon chat id is
+// Save the in-memory guest chats to the now-authenticated account. The anon chat id is
 // preserved so a burst of POSTs can't collide on the server's Date.now()-based id fallback.
 // Best-effort: a single failed chat is skipped rather than aborting the rest.
 async function migrateGuestChats(): Promise<number> {
@@ -567,7 +567,7 @@ async function loadChatList(): Promise<void> {
   renderChatList();
 }
 
-// Lazy-load the next page of recents when the sentinel scrolls into view (T51).
+// Lazy-load the next page of recents when the sentinel scrolls into view.
 async function loadMoreChats(): Promise<void> {
   if (loadingMore || !chatsCursor) return;
   loadingMore = true;
@@ -623,7 +623,7 @@ function renderChatList(): void {
   }
 
   // Sort function for chats (pinned first, then by date). dateMs() guards null/invalid dates
-  // so the comparator never returns NaN (which corrupts Array.sort). (T13)
+  // so the comparator never returns NaN (which corrupts Array.sort).
   const sortChats = (chats: ChatSummary[]) => chats.sort((a, b) => {
     if (a.pinned && !b.pinned) return -1;
     if (!a.pinned && b.pinned) return 1;
@@ -668,7 +668,7 @@ function renderChatList(): void {
       : '';
 
     // All user-controlled strings (title, tags, folder, even the admin-set label) are escaped
-    // — they land in innerHTML, incl. attribute values where a stray quote would break out. (T28)
+    // — they land in innerHTML, incl. attribute values where a stray quote would break out.
     return `<div class="chat-item ${isActive ? 'active' : ''} ${chat.pinned ? 'pinned' : ''}" draggable="true" data-id="${chat.id}" data-archived="${chat.archived}" data-pinned="${chat.pinned}" data-folder="${htmlEscape(chat.folder || '')}" data-tags="${htmlEscape(chat.tags.join(','))}">
       <div class="chat-item-title">${pinIcon}${htmlEscape(chat.title)}</div>
       ${tagsHtml}
@@ -899,7 +899,7 @@ ragEl.onchange = () => {
   updatePlaygroundVisibility();
 };
 
-// The send button doubles as a stop button while a response is streaming (T55).
+// The send button doubles as a stop button while a response is streaming.
 const SEND_ICON = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`;
 const STOP_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`;
 
@@ -932,7 +932,7 @@ collapseSidebarBtn.onclick = () => {
   localStorage.setItem("sidebarCollapsed", chatSidebar.classList.contains("collapsed") ? "1" : "0");
 };
 
-// Restore sidebar state from localStorage. On mobile the sidebar is a fixed overlay (T19),
+// Restore sidebar state from localStorage. On mobile the sidebar is a fixed overlay,
 // so default it collapsed (a 48px strip) unless the user has an explicit preference.
 const savedSidebar = localStorage.getItem("sidebarCollapsed");
 if (savedSidebar === "1" || (savedSidebar === null && window.innerWidth <= 768)) {
@@ -940,7 +940,7 @@ if (savedSidebar === "1" || (savedSidebar === null && window.innerWidth <= 768))
 }
 
 // On mobile, collapse the overlay sidebar after the user opens a chat so it stops covering
-// the conversation (no-op on desktop, where the sidebar sits in its own column). (T19)
+// the conversation (no-op on desktop, where the sidebar sits in its own column).
 function collapseSidebarOnMobile(): void {
   if (window.innerWidth <= 768) chatSidebar.classList.add("collapsed");
 }
@@ -1269,7 +1269,7 @@ function hideSearchModal(): void {
 }
 
 // ⌘K search runs server-side for signed-in users so it covers ALL chats, not just the lazily
-// loaded sidebar pages (T51); guests filter their in-memory list. A sequence guard drops stale
+// loaded sidebar pages; guests filter their in-memory list. A sequence guard drops stale
 // responses when the user keeps typing.
 let searchSeq = 0;
 async function performSearch(query: string): Promise<void> {
@@ -1505,7 +1505,7 @@ authForm.onsubmit = async (e) => {
 
   if (result.success && !result.error) {
     hideAuthModal();
-    // Offer to keep guest chats instead of silently dropping them on sign-in (T21). We're
+    // Offer to keep guest chats instead of silently dropping them on sign-in. We're
     // already authenticated here (login()/signup() set the session cookie), so the POSTs save
     // to the new account.
     const guestChats = anonymousChats.filter(c => c.messages.length > 0);
@@ -1599,7 +1599,7 @@ async function syncRoute(): Promise<void> {
 }
 window.addEventListener("popstate", () => { syncRoute(); });
 
-// Light/dark theme toggle (T20). The initial theme is applied by an inline <head> script
+// Light/dark theme toggle. The initial theme is applied by an inline <head> script
 // (no-FOUC); this just flips + persists it. Dark is the default (no attribute).
 document.getElementById("themeToggle")?.addEventListener("click", () => {
   const isLight = document.documentElement.getAttribute("data-theme") === "light";
@@ -1610,7 +1610,7 @@ document.getElementById("themeToggle")?.addEventListener("click", () => {
 });
 
 // Warn a guest with unsaved in-memory chats before they refresh/close the tab and lose them
-// (T21). Only fires in guest mode with real content — authenticated chats are persisted, so
+//. Only fires in guest mode with real content — authenticated chats are persisted, so
 // they're never at risk. Shows the browser's generic unsaved-changes prompt.
 window.addEventListener("beforeunload", (e) => {
   if (!authState.isAuthenticated && anonymousChats.some(c => c.messages.length > 0)) {
@@ -1711,7 +1711,7 @@ function renderAdminSources(sources: any[]): void {
     top.className = "admin-source-top";
     const name = document.createElement("span");
     name.className = "admin-source-name";
-    name.textContent = s.label || s.name;            // textContent → no injection (T42)
+    name.textContent = s.label || s.name;            // textContent → no injection
     const badge = document.createElement("span");
     badge.className = `admin-badge status-${status}`;
     badge.textContent = ADMIN_STATUS[status] || status;
@@ -1823,7 +1823,7 @@ document.getElementById("addSourceForm")?.addEventListener("submit", async (e) =
 });
 
 // Promise-based confirm modal (resolves true on OK, false on Cancel). Reused by the admin
-// refresh/delete actions and the guest-chat-save prompt (T21).
+// refresh/delete actions and the guest-chat-save prompt.
 function confirmDialog(opts: { title: string; message: string; okLabel?: string; cancelLabel?: string; danger?: boolean }): Promise<boolean> {
   return new Promise((resolve) => {
     const modal = document.getElementById("adminConfirmModal")!;
@@ -2405,7 +2405,7 @@ chatFilterMenu.querySelectorAll("button").forEach(btn => {
     // Update label
     chatFilterLabel.textContent = showArchived ? "Archived" : "Chats";
 
-    // Close dropdown and reload the list for the selected view (T51: each view paginates).
+    // Close dropdown and reload the list for the selected view (each view paginates).
     chatFilterMenu.classList.add("hidden");
     chatFilterDropdown.classList.remove("open");
     loadChatList();
@@ -2435,7 +2435,7 @@ async function loadRags() {
     updateSuggestions();
     updatePlaygroundVisibility();
 
-    // Resolve the session from the httpOnly cookie (T5).
+    // Resolve the session from the httpOnly cookie.
     await checkAuthStatus();
     updateSuggestions(); // the first-run message depends on whether you're an admin
 
@@ -2626,7 +2626,7 @@ function updatePreview() {
 
   // Render via a POST into the sandboxed iframe (not srcdoc): the iframe then loads from
   // /preview, which carries its own relaxed CSP, so the strict app policy doesn't block the
-  // CDN/inline code the preview needs (T47).
+  // CDN/inline code the preview needs.
   const form = document.createElement("form");
   form.method = "POST";
   form.action = "/preview";
@@ -2723,7 +2723,7 @@ clearCode.onclick = () => {
 
 // (Escape-to-close-playground is handled by the main keydown listener, after modals — see
 // above. A separate listener here used to also fire, closing the playground at the same time
-// as an open modal; consolidated to fix that. T25)
+// as an open modal; consolidated to fix that.)
 
 function addMessage(role: "user" | "assistant", content: string, timestamp?: string): HTMLDivElement {
   const msg = document.createElement("div");
@@ -2791,7 +2791,7 @@ function addCodeButtons(container: HTMLElement) {
   });
 }
 
-// Shared streaming core for one assistant turn (T55 + regenerate). Streams /ask into the given
+// Shared streaming core for one assistant turn (new question or regenerate). Streams /ask into the given
 // placeholder, finalizes on success or user-stop (keeping the partial), and calls `rollback` on
 // error / empty-stop. `replaceSave` overwrites the chat instead of appending — used by
 // regenerate, which replaces the last answer rather than extending the conversation.
@@ -2804,7 +2804,7 @@ async function streamTurn(assistantMsg: HTMLDivElement, rollback: () => void, re
   let sources: string[] = [];
   let followUpQuestions: string[] = [];
 
-  // Coalesce per-token re-parses into at most one render per animation frame (T14).
+  // Coalesce per-token re-parses into at most one render per animation frame.
   let rafId = 0;
   const scheduleRender = () => {
     if (rafId) return;
@@ -2947,7 +2947,7 @@ async function ask() {
   // Add assistant message placeholder
   const assistantMsg = addMessage("assistant", "<span class='thinking'>Thinking...</span>");
 
-  // Roll the failed/empty turn back from BOTH history and the DOM so they can't drift (T12),
+  // Roll the failed/empty turn back from BOTH history and the DOM so they can't drift,
   // and restore the typed question so the user can retry.
   const rollback = () => {
     conversationHistory.pop();
@@ -2966,7 +2966,7 @@ async function ask() {
   await streamTurn(assistantMsg, rollback, false);
 }
 
-// Re-run the model on the last user message, replacing the last assistant answer (T55). The old
+// Re-run the model on the last user message, replacing the last assistant answer. The old
 // answer is restored if the regeneration errors or is stopped before producing anything.
 async function regenerate() {
   if (isStreaming) return;

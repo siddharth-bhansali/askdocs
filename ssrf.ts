@@ -1,4 +1,4 @@
-// ssrf.ts — SSRF guard for admin-ingested URLs (T3/T39). Blocks loopback, private, link-local
+// ssrf.ts — SSRF guard for admin-ingested URLs. Blocks loopback, private, link-local
 // (incl. cloud metadata 169.254.169.254), CGNAT and unique-local addresses, and resolves the
 // host first so a public name pointing at an internal IP is still rejected.
 import { lookup } from "node:dns/promises";

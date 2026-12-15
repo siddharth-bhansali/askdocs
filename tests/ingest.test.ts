@@ -33,7 +33,7 @@ describe("ingest: extractText (pure)", () => {
     expect(t).not.toContain("foot");
   });
 
-  test("Markdown/MDX (T18): strips frontmatter, import/export, and JSX tags", () => {
+  test("Markdown/MDX: strips frontmatter, import/export, and JSX tags", () => {
     const mdx = `---\ntitle: Hi\nslug: x\n---\nimport Foo from './foo'\nexport const y = 1\n\n` +
       `# Heading\n\n<Callout type="info">Note</Callout>\n\nReal content here.`;
     const t = extractText(mdx, "mdx");

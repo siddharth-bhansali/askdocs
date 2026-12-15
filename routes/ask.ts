@@ -1,6 +1,6 @@
 // routes/ask.ts — the streaming RAG endpoint. Embeds the (context-enriched) query, retrieves
 // chunks, streams an SSE answer, then appends follow-up suggestions. Aborts upstream OpenAI
-// generation if the client disconnects / hits Stop (T55); logs token spend (T69).
+// generation if the client disconnects / hits Stop; logs token spend.
 import { json, sse, tooManyRequests } from "../http";
 import { rateLimit } from "../rate-limit";
 import { clientKey, ASK_RATE_LIMIT, RATE_WINDOW_MS, type IpSource } from "../request";
@@ -108,14 +108,14 @@ IMPORTANT: When providing interactive components that require JavaScript (navbar
         ...messages.map(m => ({ role: m.role, content: m.content }))
       ];
 
-      // Abort the upstream OpenAI generation if the client disconnects / hits Stop (T55), so
+      // Abort the upstream OpenAI generation if the client disconnects / hits Stop, so
       // we don't keep paying for tokens nobody is reading. Wired to the ReadableStream's
       // cancel() below.
       const upstream = new AbortController();
       const openStream = () => getOpenAI().chat.completions.create({
         model: selectedModel,
         stream: true,
-        // Ask for a final usage chunk so we can log token spend (T69).
+        // Ask for a final usage chunk so we can log token spend.
         stream_options: { include_usage: true },
         // gpt-5.x only supports the default temperature (1), so we don't set one here.
         messages: apiMessages
@@ -195,7 +195,7 @@ IMPORTANT: When providing interactive components that require JavaScript (navbar
          }
         },
         // The client (reader) went away — abort the OpenAI generation so we stop billing for
-        // unread tokens (T55).
+        // unread tokens.
         cancel() {
           upstream.abort();
         },
