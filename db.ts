@@ -93,8 +93,9 @@ export const toPgVector = (v: number[]): string => "[" + v.join(",") + "]";
 
 // Embedding model + dimension (T53), centralized so ingest, query, and schema stay in lockstep.
 // Default text-embedding-3-small @1536 dims — ~6.5x cheaper API + half the storage of the old
-// -large@3072, at a small retrieval-quality cost. Override via env to switch models/dims, but
-// changing EMBED_DIM requires re-ingesting every source (see the dim migration in initDb).
+// -large@3072, at a small retrieval-quality cost. Overridable via env, but stored and query vectors
+// must come from the same model: switching EMBED_MODEL means refreshing every source, and changing
+// EMBED_DIM also needs a migration to resize the column (assertEmbedDim refuses to boot otherwise).
 export const EMBED_MODEL = process.env.EMBED_MODEL || "text-embedding-3-small";
 export const EMBED_DIM = Number(process.env.EMBED_DIM) || 1536;
 
@@ -129,12 +130,31 @@ export async function runMigrations(): Promise<void> {
   }
 }
 
+// Fail at boot, with instructions, if EMBED_DIM doesn't match the rag_chunks column. Otherwise the
+// mismatch only surfaces as failed ingests and empty retrieval. Not auto-resized: that would mean
+// deleting every stored embedding because of an env change.
+export async function assertEmbedDim(expected = EMBED_DIM): Promise<void> {
+  if (!sql) return;
+  const rows = await sql`
+    SELECT atttypmod AS dim FROM pg_attribute
+    WHERE attrelid = 'rag_chunks'::regclass AND attname = 'embedding'
+  `;
+  const actual = Number(rows[0]?.dim);
+  if (actual !== expected) {
+    throw new Error(
+      `EMBED_DIM is ${expected} but rag_chunks.embedding is halfvec(${actual}). Set EMBED_DIM=${actual}, or add a ` +
+      `migration that empties rag_chunks and resizes the column, then refresh every source.`,
+    );
+  }
+}
+
 // Run pending migrations, then per-boot reconciliation that is NOT schema (so not a migration):
 // any source left 'ingesting' by a crashed/restarted server is stale — mark it errored so it can
 // be re-run (refresh is blocked while 'ingesting').
 export async function initDb(): Promise<void> {
   if (!sql) return;
   await runMigrations();
+  await assertEmbedDim();
   await sql`UPDATE rag_sources SET status = 'error' WHERE status = 'ingesting'`;
 }
 
@@ -452,6 +472,33 @@ export async function upsertSource(s: {
   `;
 }
 
+// Insert a brand-new source, already marked 'ingesting'. Returns false (changing nothing) if the
+// name is taken, so adding a source can never overwrite an existing one.
+export async function createSource(s: {
+  name: string; label: string; urls: string[]; config?: RagSourceConfig;
+}): Promise<boolean> {
+  if (!sql) return false;
+  const rows = await sql`
+    INSERT INTO rag_sources (name, label, urls, config, status)
+    VALUES (${s.name}, ${s.label}, ${toPgTextArray(s.urls)}::text[], ${JSON.stringify(s.config ?? {})}::jsonb, 'ingesting')
+    ON CONFLICT (name) DO NOTHING
+    RETURNING name
+  `;
+  return rows.length > 0;
+}
+
+// Atomically move a source to 'ingesting'. Returns false if it's missing or already ingesting, so
+// two simultaneous refreshes can't both start a job.
+export async function claimSourceForIngest(name: string): Promise<boolean> {
+  if (!sql) return false;
+  const rows = await sql`
+    UPDATE rag_sources SET status = 'ingesting', updated_at = now()
+    WHERE name = ${name} AND status <> 'ingesting'
+    RETURNING name
+  `;
+  return rows.length > 0;
+}
+
 export async function getSource(name: string): Promise<RagSource | null> {
   if (!sql) return null;
   const rows = await sql`
@@ -546,12 +593,29 @@ export async function getContextChunks(
 ): Promise<ContextChunk[]> {
   if (!sql) return [];
   const vec = toPgVector(embedding);
-  const rows = await sql`
-    SELECT text, (embedding <=> ${vec}::halfvec) AS distance
-    FROM rag_chunks WHERE source = ${source}
-    ORDER BY embedding <=> ${vec}::halfvec
-    LIMIT ${limit}
-  `;
+  // The HNSW index spans every source and the source filter runs AFTER the index scan, so a plain
+  // scan (~40 candidates) can return too few rows when other sources dominate the neighborhood.
+  // Iterative scan (pgvector >= 0.8) keeps scanning until the limit is met...
+  let rows = await sql.begin(async (tx: any) => {
+    await tx.unsafe("SET LOCAL hnsw.iterative_scan = strict_order");
+    return await tx`
+      SELECT text, (embedding <=> ${vec}::halfvec) AS distance
+      FROM rag_chunks WHERE source = ${source}
+      ORDER BY embedding <=> ${vec}::halfvec
+      LIMIT ${limit}
+    `;
+  });
+  // ...up to hnsw.max_scan_tuples. If that still fell short, rank this source's chunks exactly
+  // (MATERIALIZED keeps the planner off the HNSW index).
+  if (rows.length < limit) {
+    rows = await sql`
+      WITH candidates AS MATERIALIZED (
+        SELECT text, (embedding <=> ${vec}::halfvec) AS distance
+        FROM rag_chunks WHERE source = ${source}
+      )
+      SELECT text, distance FROM candidates ORDER BY distance LIMIT ${limit}
+    `;
+  }
   return rows.map((r: any) => ({ text: r.text, distance: Number(r.distance) }));
 }
 

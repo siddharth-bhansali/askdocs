@@ -18,7 +18,14 @@ export function isBlockedIp(ip: string): boolean {
   if (v6 === "::1" || v6 === "::") return true;                 // loopback / unspecified
   if (v6.startsWith("fe80")) return true;                       // link-local
   if (v6.startsWith("fc") || v6.startsWith("fd")) return true;  // unique-local
-  if (v6.startsWith("::ffff:")) return isBlockedIp(v6.slice(7)); // IPv4-mapped
+  if (v6.startsWith("::ffff:")) {                                // IPv4-mapped
+    const mapped = v6.slice(7);
+    // new URL() rewrites ::ffff:127.0.0.1 to its hex form ::ffff:7f00:1 — decode that too.
+    const hex = mapped.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (!hex) return isBlockedIp(mapped);
+    const hi = parseInt(hex[1]!, 16), lo = parseInt(hex[2]!, 16);
+    return isBlockedIp(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+  }
   return false;
 }
 
@@ -35,4 +42,22 @@ export async function unsafeIngestUrl(raw: string): Promise<string | null> {
     for (const a of addrs) if (isBlockedIp(a.address)) return `host resolves to a blocked address (${a.address})`;
   } catch { return "could not resolve host"; }
   return null;
+}
+
+// Per-crawl guard for every request the browser makes (redirect hops and subresources included),
+// not just the URLs an admin submitted. Safe hosts are remembered so a page's many requests don't
+// each trigger a DNS lookup. Note: Chrome resolves DNS itself, so this can't fully stop a host
+// that changes its DNS answer between our lookup and Chrome's; that needs network-level egress rules.
+export function createRequestGuard(check = unsafeIngestUrl): (url: string) => Promise<string | null> {
+  const safeHosts = new Set<string>();
+  return async (raw) => {
+    let u: URL;
+    try { u = new URL(raw); } catch { return "invalid URL"; }
+    if (u.protocol === "data:" || u.protocol === "blob:") return null; // inline content, no network
+    const key = `${u.protocol}//${u.hostname}`;
+    if (safeHosts.has(key)) return null;
+    const reason = await check(raw);
+    if (!reason) safeHosts.add(key);
+    return reason;
+  };
 }

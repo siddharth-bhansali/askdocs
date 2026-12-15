@@ -51,6 +51,11 @@ describe("readSSE", () => {
     expect(await collect([`data: 1\n`, `data: [DONE]\n`, `data: 2\n`])).toEqual([1]);
   });
 
+  test("reports whether the stream finished with [DONE] or was cut off", async () => {
+    expect(await readSSE(sse([`data: "a"\n`, `data: [DONE]\n`]), () => {})).toBe(true);
+    expect(await readSSE(sse([`data: "a"\n`]), () => {})).toBe(false);
+  });
+
   test("skips non-data lines and malformed JSON without throwing", async () => {
     expect(await collect([`event: ping\n`, `\n`, `data: {bad}\n`, `data: 3\n`])).toEqual([3]);
   });

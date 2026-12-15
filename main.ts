@@ -2809,10 +2809,16 @@ async function streamTurn(assistantMsg: HTMLDivElement, rollback: () => void, re
         const retry = res.headers.get("Retry-After");
         throw new Error(`You're sending messages too fast. Please wait ${retry ? retry + "s" : "a moment"} and try again.`);
       }
-      throw new Error(`Request failed (${res.status})`);
+      const reason = res.status === 400 ? (await res.json().catch(() => null))?.error : null;
+      throw new Error(reason || `Request failed (${res.status})`);
     }
 
-    await readSSE(res, (data) => {
+    let streamError = "";
+    const completed = await readSSE(res, (data) => {
+      if (data && typeof data === "object" && data.type === "error") {
+        streamError = data.error || "The answer was interrupted. Please try again.";
+        return;
+      }
       if (data && typeof data === "object" && data.type === "metadata") {
         confidence = data.confidence;
         return;
@@ -2824,6 +2830,11 @@ async function streamTurn(assistantMsg: HTMLDivElement, rollback: () => void, re
       fullText += data;
       scheduleRender();
     });
+
+    // Never save a failed, cut-off, or empty answer as if it were complete.
+    if (streamError) throw new Error(streamError);
+    if (!completed) throw new Error("The connection dropped before the answer finished. Please try again.");
+    if (!fullText.trim()) throw new Error("The model returned an empty answer. Please try again.");
 
     await finalizeTurn(false);
   } catch (err) {

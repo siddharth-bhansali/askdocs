@@ -188,6 +188,15 @@ suite("server: auth + chat HTTP contract", () => {
     expect((await req("GET", "/does-not-exist.js")).status).toBe(404);
   });
 
+  test("repo files next to the app are never served, only the public assets", async () => {
+    for (const p of ["/.env", "/.env.example", "/.git/config", "/server.ts", "/package.json", "/docker-compose.yml", "/migrations/0001_init.sql"]) {
+      expect({ p, status: (await req("GET", p)).status }).toEqual({ p, status: 404 });
+    }
+    // An encoded dot is just an unknown client route: the app shell, never the file.
+    expect(await (await req("GET", "/%2eenv")).text()).toContain("<!DOCTYPE html>");
+    expect((await req("GET", "/style.css")).status).toBe(200);
+  });
+
   test("/preview reflects html in a self-sandboxed, same-origin-framable document", async () => {
     const r = await fetch(BASE + "/preview", {
       method: "POST",
@@ -502,6 +511,16 @@ suite("server: auth + chat HTTP contract", () => {
     // PUT on an unknown source -> 404.
     expect((await req("PUT", `/admin/sources/__nope_${stamp}__`, { label: "x" }, tokenA)).status).toBe(404);
 
+    // Re-adding an existing name is refused and leaves the source untouched.
+    const dup = await req("POST", "/admin/sources", { name: src, urls: ["http://1.1.1.1/"] }, tokenA);
+    expect(dup.status).toBe(409);
+    expect(await db.getSource(src)).toEqual(after);
+
+    // Refreshing an unknown source -> 404; only one of two racing refreshes can claim it.
+    expect((await req("POST", `/admin/sources/nope_${stamp}/refresh`, {}, tokenA)).status).toBe(404);
+    const claims = await Promise.all([db.claimSourceForIngest(src), db.claimSourceForIngest(src)]);
+    expect(claims.filter(Boolean).length).toBe(1);
+
     // refresh refuses while already ingesting (409, no job started).
     await db.setSourceStatus(src, "ingesting");
     expect((await req("POST", `/admin/sources/${src}/refresh`, {}, tokenA)).status).toBe(409);
@@ -550,6 +569,36 @@ suite("server: auth + chat HTTP contract", () => {
     await readSSE(noRag, () => {});
 
     await db.deleteSource(src);
+  });
+
+  test("/ask reports an upstream failure mid-answer instead of ending cleanly", async () => {
+    setOpenAIForTests({
+      ...fakeOpenAI,
+      chat: { completions: { create: async () => (async function* () {
+        yield { choices: [{ delta: { content: "Partial " } }] };
+        throw new Error("upstream exploded");
+      })() } },
+    });
+    const events: any[] = [];
+    const res = await req("POST", "/ask", { messages: [{ role: "user", content: "hi" }], rag: "whatever" });
+    const completed = await readSSE(res, (e) => events.push(e));
+    setOpenAIForTests(fakeOpenAI);
+
+    expect(completed).toBe(false);
+    const error = events.find((e) => e?.type === "error");
+    expect(error).toBeTruthy();
+    expect(error.error).not.toContain("exploded"); // upstream details stay in the server log
+  });
+
+  test("/ask rejects other models and malformed input before calling OpenAI", async () => {
+    const ok = { role: "user", content: "hi" };
+    for (const body of [
+      { messages: [ok], model: "some-expensive-model" },
+      { messages: [] },
+      { messages: [{ role: "system", content: "x" }, ok] },
+      { messages: [{ role: "user", content: "x".repeat(16_001) }] },
+      { messages: [ok], rag: "r".repeat(101) },
+    ]) expect((await req("POST", "/ask", body)).status).toBe(400);
   });
 
   test("/ask aborts the upstream OpenAI stream when the client disconnects (T55)", async () => {

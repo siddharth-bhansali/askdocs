@@ -5,7 +5,7 @@ import type { BunRequest } from "bun";
 import { json } from "../http";
 import { requireAdmin } from "../session";
 import {
-  listSources, upsertSource, getSource, sampleChunks, setSourceProgress, setSourceStatus,
+  listSources, upsertSource, createSource, claimSourceForIngest, getSource, sampleChunks, setSourceProgress,
   type RagSourceConfig,
 } from "../db";
 import { normalizeRagName } from "../rag-config";
@@ -41,7 +41,9 @@ export const adminRoutes = {
       }
       const source = normalizeRagName(name);
       // Persist the submitted label/config first — ingestPipeline only sets a fallback label.
-      await upsertSource({ name: source, label: label || name, urls, config, status: "ingesting" });
+      if (!(await createSource({ name: source, label: label || name, urls, config }))) {
+        return json({ error: `A source named "${source}" already exists. Refresh it, or remove it first to change its URLs.` }, 409);
+      }
       await setSourceProgress(source, { stage: "INIT", message: "Queued…", pct: 0 });
       // Detached background job — survives a page refresh; the UI polls for progress.
       startIngestJob(source, (onProgress) => ingestPipeline({ name: source, urls, onProgress }));
@@ -80,7 +82,8 @@ export const adminRoutes = {
       if (!(await requireAdmin(req))) return json({ error: "Admin only" }, 403);
       const source = normalizeRagName(req.params.name);
       const existing = await getSource(source);
-      if (existing?.status === "ingesting") return json({ error: "Already ingesting" }, 409);
+      if (!existing) return json({ error: "Source not found" }, 404);
+      if (existing.status === "ingesting") return json({ error: "Already ingesting" }, 409);
       let providedUrls: string[] | undefined;
       try { const b = await req.json(); if (Array.isArray(b?.urls)) providedUrls = b.urls; } catch { /* no body is fine */ }
       if (providedUrls) {
@@ -89,7 +92,7 @@ export const adminRoutes = {
           if (reason) return json({ error: `Refused URL ${u}: ${reason}` }, 400);
         }
       }
-      await setSourceStatus(source, "ingesting");
+      if (!(await claimSourceForIngest(source))) return json({ error: "Already ingesting" }, 409);
       await setSourceProgress(source, { stage: "INIT", message: "Queued…", pct: 0 });
       startIngestJob(source, (onProgress) => refreshRag(source, providedUrls, onProgress));
       return json({ status: "ingesting" }, 202);

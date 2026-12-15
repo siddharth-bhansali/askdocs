@@ -17,6 +17,9 @@ import { log, logOpenAIUsage } from "../log";
 const CHAT_PAGE_SIZE = 50;
 const CHAT_SEARCH_LIMIT = 50;
 
+// A title only needs the gist; caps what a guest can bill to us per call.
+const MAX_TITLE_INPUT_CHARS = 2_000;
+
 // Cursor is `${updatedAtISO}|${id}` — the ISO timestamp has no "|", so split on the first one.
 function parseChatCursor(raw: string | null): { updatedAt: string; id: string } | null {
   if (!raw) return null;
@@ -193,7 +196,7 @@ export const chatRoutes = {
       if (wait !== null) return tooManyRequests(wait);
 
       const { message } = (await req.json()) as { message: string };
-      if (!message) return json({ error: "message is required" }, 400);
+      if (!message || typeof message !== "string") return json({ error: "message is required" }, 400);
 
       try {
         const completion = await getOpenAI().chat.completions.create({
@@ -202,7 +205,7 @@ export const chatRoutes = {
           max_tokens: 30,
           messages: [
             { role: "system", content: "Generate a very short title (3-6 words max) summarizing this user question. No quotes, no punctuation at the end. Just the title." },
-            { role: "user", content: message },
+            { role: "user", content: message.slice(0, MAX_TITLE_INPUT_CHARS) },
           ],
         });
         logOpenAIUsage("title", "gpt-4o-mini", completion.usage);

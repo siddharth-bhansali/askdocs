@@ -30,7 +30,7 @@ Sources are **not hardcoded** — they are created and managed at runtime from a
 | Database | **PostgreSQL** via Bun's native `Bun.sql` (Docker container) |
 | Vector store | **pgvector** — `halfvec(EMBED_DIM)` embeddings (default 1536), HNSW cosine index (`<=>`) |
 | Auth | **Self-hosted** — `Bun.password` (argon2) + HS256 JWT + rotating refresh tokens (reuse-detection), in **httpOnly SameSite=Strict cookies** |
-| Embeddings | **OpenAI text-embedding-3-small** (1536 dims; configurable via `EMBED_MODEL`/`EMBED_DIM`) |
+| Embeddings | **OpenAI text-embedding-3-small** (1536 dims; changing `EMBED_DIM` needs a migration + re-ingest, enforced at boot by `assertEmbedDim`) |
 | LLM | **OpenAI GPT** (gpt-5.5 for chat; gpt-4o-mini for titles, follow-ups, suggestion chips) |
 | Scraping | **Puppeteer** (headless Chrome) |
 | HTML Parsing | **Cheerio** (server-side jQuery) |
@@ -109,12 +109,12 @@ The main API server using Bun's modern routing API.
 - `json(data, status)` — JSON response
 - `getContext(question, ragName)` — embeds the query and runs the pgvector search; returns context + `bestDistance`/`avgDistance`/`isRelevant`
 - `getAvailableRags()` — list sources from `rag_sources`, purely DB-driven (label falls back to the capitalized name; no hardcoded defaults)
-- `rateLimit(key, limit, windowMs)` / `clientKey(req)` — in-memory fixed-window limiter (T2) for the open OpenAI endpoints `/ask` (20/min) + `/generate-title` (30/min), keyed by client IP; returns `429` + `Retry-After` over the limit. Keeps guest mode open without exposing an unbounded cost vector.
+- `rateLimit(key, limit, windowMs)` / `clientKey(req)` — in-memory fixed-window limiter (T2) for the open OpenAI endpoints `/ask` (20/min) + `/generate-title` (30/min), keyed by client IP (`X-Forwarded-For` only counts when `TRUST_PROXY_HOPS` is set); returns `429` + `Retry-After` over the limit. Keeps guest mode open without exposing an unbounded cost vector.
 - `setOpenAIForTests(fake)` — test seam (T27) that swaps the module-level `openai` client so `/ask`, `/generate-title`, `getContext`, and `/admin/suggest` are testable without real API calls (mirrors `ingest.ts`'s `setEmbedderForTests`).
 - `getUserFromRequest(req)` — resolve the user from the `access_token` cookie (Bearer-header fallback)
 - `parseCookies(req)` / `sessionCookieHeaders(req, session?)` / `jsonWithSession(...)` — cookie parse + Set-Cookie builders (set on login/signup/refresh, cleared on logout/failed refresh)
 - `requireAdmin(req)` — session verify **plus** a live `users.is_admin` DB read per request (so demotion takes effect immediately, not at JWT expiry)
-- `unsafeIngestUrl(url)` / `isBlockedIp(ip)` — SSRF guard for admin-supplied URLs
+- `unsafeIngestUrl(url)` / `isBlockedIp(ip)` — SSRF guard for admin-supplied URLs; `createRequestGuard()` applies it to every crawler request, redirects included
 - `startIngestJob(source, run)` — fires the pipeline as a detached background promise and records terminal status
 - `dbProgress(source)` — progress callback: logs to console + throttled (~800 ms) writes to the source's `progress` JSONB; terminal stages flush immediately
 
@@ -195,7 +195,7 @@ If guest: chat stored in browser memory only
 ```
 Admin opens /admin → "Add source" (name + start URLs)
         ↓
-POST /admin/sources → SSRF-validate URLs → upsertSource(status=ingesting) → 202
+POST /admin/sources → SSRF-validate URLs → createSource(status=ingesting; 409 if it exists) → 202
         ↓
 startIngestJob runs ingestPipeline as a detached background promise:
    SCRAPE (Puppeteer, maxPages cap) → rag_pages

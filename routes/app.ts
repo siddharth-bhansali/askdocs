@@ -9,14 +9,22 @@ const SERVER_START_MS = Date.now();
 const shell = () =>
   serveStatic(join(process.cwd(), "index.html")) ?? withSecurity(new Response("Not found", { status: 404 }));
 
-// Bun.serve `fetch` fallback: serve real static files, then fall back to the SPA shell for
+// The ONLY files served from disk. The app runs from the repo root, which also holds .env, .git
+// and the server source, so this must stay an explicit allowlist — never map a request path
+// straight onto the filesystem.
+const PUBLIC_FILES = new Set(["/main.js", "/main.css", "/style.css"]);
+
+// Bun.serve `fetch` fallback: serve the public assets, then fall back to the SPA shell for
 // extension-less client routes (e.g. /{chatId}) so a deep-link load/refresh boots the app, which
-// then routes from the URL. Anything with a file extension that doesn't exist is a real 404.
+// then routes from the URL. Anything else (file extensions, dotfiles) is a real 404.
 export function spaFallback(req: Request): Response {
-  const url = new URL(req.url);
-  const staticResponse = serveStatic(join(process.cwd(), url.pathname));
-  if (staticResponse) return staticResponse;
-  if (!extname(url.pathname)) return shell();
+  const { pathname } = new URL(req.url);
+  if (PUBLIC_FILES.has(pathname)) {
+    const asset = serveStatic(join(process.cwd(), pathname));
+    if (asset) return asset;
+  } else if (!extname(pathname) && !pathname.includes("/.")) {
+    return shell();
+  }
   return withSecurity(new Response("Not found", { status: 404 }));
 }
 

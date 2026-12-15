@@ -11,7 +11,9 @@ export function htmlEscape(s: unknown): string {
 
 // Shared SSE reader: streams the decoder + buffers partial lines across reads (fixes T11),
 // invoking onEvent for each parsed `data:` frame. Stops at `[DONE]`.
-export async function readSSE(res: Response, onEvent: (data: any) => void): Promise<void> {
+//
+// Resolves true only if the stream ended with [DONE]; false means it was cut off early.
+export async function readSSE(res: Response, onEvent: (data: any) => void): Promise<boolean> {
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -25,10 +27,11 @@ export async function readSSE(res: Response, onEvent: (data: any) => void): Prom
       buffer = buffer.slice(nl + 1);
       if (!line.startsWith("data: ")) continue;
       const raw = line.slice(6);
-      if (raw === "[DONE]") return;
+      if (raw === "[DONE]") return true;
       try { onEvent(JSON.parse(raw)); } catch { /* skip malformed frame */ }
     }
   }
+  return false;
 }
 
 // Parse a date to ms, treating null/missing/invalid as 0 — so comparators never return NaN

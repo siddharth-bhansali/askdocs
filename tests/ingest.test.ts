@@ -1,6 +1,6 @@
 import { describe, expect, test, afterAll } from "bun:test";
 import {
-  refreshRag, unionUrls, extractText, chunkText,
+  handleCrawlRequest, refreshRag, unionUrls, extractText, chunkText,
   ingestPipeline, setEmbedderForTests, setBrowserLauncherForTests,
 } from "../ingest";
 import {
@@ -65,6 +65,25 @@ describe("ingest: chunkText (pure)", () => {
   });
   test("short text yields no chunks", () => {
     expect(chunkText("short", 1200, 150)).toEqual([]);
+  });
+});
+
+describe("ingest: handleCrawlRequest", () => {
+  const run = async (url: string, type = "document") => {
+    let outcome = "";
+    await handleCrawlRequest({
+      url: () => url,
+      resourceType: () => type as any,
+      abort: async () => { outcome = "abort"; },
+      continue: async () => { outcome = "continue"; },
+    }, async (u) => (u.includes("internal") ? "blocked" : null));
+    return outcome;
+  };
+  test("aborts internal addresses and heavy assets, continues the rest", async () => {
+    expect(await run("https://docs.test/")).toBe("continue");
+    expect(await run("http://internal/")).toBe("abort");
+    expect(await run("http://internal/api", "xhr")).toBe("abort");
+    expect(await run("https://docs.test/a.png", "image")).toBe("abort");
   });
 });
 

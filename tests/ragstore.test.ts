@@ -1,6 +1,6 @@
 import { describe, expect, test, beforeAll, afterAll } from "bun:test";
 import {
-  initDb, sql,
+  initDb, assertEmbedDim, sql,
   upsertSource, getSource, getSourceUrls, listSources, setSourceStatus, deleteSource,
   insertChunks, replaceChunks, getContextChunks, toPgVector,
   upsertPage, getPagesForSource, countPages,
@@ -71,6 +71,28 @@ d("db: pgvector RAG store (T31/T32)", () => {
     expect(res.map((r) => r.text)).toEqual(["alpha", "bravo"]);
     expect(res[0].distance).toBeLessThan(0.01);            // identical direction -> ~0
     expect(res[1].distance).toBeGreaterThan(res[0].distance); // orthogonal -> larger
+  });
+
+  test("a small source still fills the limit when another source dominates the index", async () => {
+    const BIG = "__test_ragstore_big__", SMALL = "__test_ragstore_small__";
+    try {
+      await upsertSource({ name: BIG });
+      await upsertSource({ name: SMALL });
+      const near = (n: number) => vecA.map((v, i) => v + (i === n ? 0.5 : 0));
+      const far = (n: number) => vecB.map((v, i) => v + (i === n ? 0.5 : 0));
+      await insertChunks(BIG, Array.from({ length: 300 }, (_, n) => ({ url: null, chunkIndex: n, text: `big${n}`, embedding: near(n) })));
+      await insertChunks(SMALL, Array.from({ length: 5 }, (_, n) => ({ url: null, chunkIndex: n, text: `small${n}`, embedding: far(n) })));
+      const hits = await getContextChunks(SMALL, vecA, 5);
+      expect(hits.map((h) => h.text).sort()).toEqual(["small0", "small1", "small2", "small3", "small4"]);
+    } finally {
+      await deleteSource(BIG);
+      await deleteSource(SMALL);
+    }
+  });
+
+  test("assertEmbedDim accepts the real column size and rejects a mismatch", async () => {
+    await assertEmbedDim();
+    await expect(assertEmbedDim(EMBED_DIM + 1)).rejects.toThrow("EMBED_DIM");
   });
 
   test("replaceChunks swaps chunks atomically and updates chunk_count", async () => {

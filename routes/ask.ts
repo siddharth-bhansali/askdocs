@@ -8,6 +8,40 @@ import { resolveRagName, getContext, getOpenAI } from "../rag";
 import { scoreToConfidence } from "../relevance";
 import { log, newRequestId, logOpenAIUsage } from "../log";
 
+const CHAT_MODEL = "gpt-5.5";
+
+// Input bounds: /ask is open to guests and every character is billed to us.
+const MAX_QUESTION_CHARS = 16_000;
+const MAX_HISTORY_CHARS = 120_000; // ~30k tokens; older turns beyond this are dropped, not refused
+const MAX_SEARCH_CHARS = 8_000;    // stays under the embedding model's 8191-token input limit
+const MAX_RAG_NAME_CHARS = 100;
+
+type AskMessage = { role: "user" | "assistant"; content: string };
+
+// Validate an untrusted /ask body. Returns the (possibly trimmed) messages, or an error string.
+export function parseAskBody(body: any): { messages: AskMessage[]; rag?: string } | { error: string } {
+  const { messages, model, rag } = body ?? {};
+  if (!Array.isArray(messages) || messages.length === 0) return { error: "messages is required" };
+  for (const m of messages) {
+    if ((m?.role !== "user" && m?.role !== "assistant") || typeof m.content !== "string") {
+      return { error: "each message needs a user/assistant role and string content" };
+    }
+  }
+  const last = messages[messages.length - 1];
+  if (last.role !== "user" || !last.content.trim()) return { error: "the last message must be a user question" };
+  if (last.content.length > MAX_QUESTION_CHARS) return { error: `Question is too long (max ${MAX_QUESTION_CHARS} characters)` };
+  if (model !== undefined && model !== CHAT_MODEL) return { error: "Unsupported model" };
+  if (rag !== undefined && (typeof rag !== "string" || rag.length > MAX_RAG_NAME_CHARS)) return { error: "Invalid rag" };
+
+  // Keep the newest turns that fit the budget.
+  let start = messages.length;
+  let total = 0;
+  while (start > 0 && total + messages[start - 1].content.length <= MAX_HISTORY_CHARS) {
+    total += messages[--start].content.length;
+  }
+  return { messages: messages.slice(start).map((m: AskMessage) => ({ role: m.role, content: m.content })), rag };
+}
+
 export const askRoutes = {
   "/ask": {
     POST: async (req: Request, server: IpSource) => {
@@ -17,12 +51,10 @@ export const askRoutes = {
       const reqId = newRequestId();
       const startedAt = Date.now();
 
-      const { messages, model, rag } = (await req.json()) as {
-        messages: { role: "user" | "assistant"; content: string }[];
-        model?: string;
-        rag?: string;
-      };
-      const selectedModel = model || "gpt-5.5";
+      const parsed = parseAskBody(await req.json().catch(() => null));
+      if ("error" in parsed) return json({ error: parsed.error }, 400);
+      const { messages, rag } = parsed;
+      const selectedModel = CHAT_MODEL;
       const selectedRag = await resolveRagName(rag);
       if (!selectedRag) return json({ error: "No documentation sources are configured yet." }, 400);
 
@@ -32,9 +64,9 @@ export const askRoutes = {
       // Build a richer search query using recent conversation context
       // Short follow-ups like "And for success?" need prior context to find relevant docs
       const recentMessages = messages.slice(-4);
-      const searchQuery = recentMessages.length > 1
+      const searchQuery = (recentMessages.length > 1
         ? recentMessages.map(m => m.content).join("\n")
-        : question;
+        : question).slice(-MAX_SEARCH_CHARS); // keep the tail: the current question is last
       const { context, isRelevant, avgDistance, bestDistance } = await getContext(searchQuery, selectedRag);
       log.info("ask", { reqId, rag: selectedRag, model: selectedModel, isRelevant, bestDistance: Number(bestDistance.toFixed(3)) });
 
@@ -135,8 +167,13 @@ IMPORTANT: When providing interactive components that require JavaScript (navbar
           controller.enqueue(encoder.encode("data: [DONE]\n\n"));
           controller.close();
          } catch (err) {
-           // Client disconnected / Stop pressed (upstream aborted) or a stream error — stop
-           // quietly; the consumer is gone, so there's nothing to surface.
+           // Client disconnected / Stop pressed: the consumer is gone, so stop quietly. Anything
+           // else is a real failure — tell the client, or it would save a cut-off answer as complete.
+           if (!upstream.signal.aborted) {
+             log.error("ask.stream_failed", { reqId, err: err instanceof Error ? err.message : String(err) });
+             const event = { type: "error", error: "The answer was interrupted. Please try again." };
+             try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)); } catch { /* already closed */ }
+           }
            try { controller.close(); } catch { /* already closed */ }
          }
         },

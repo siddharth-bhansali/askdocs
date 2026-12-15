@@ -4,8 +4,9 @@
 import "dotenv/config";
 import { load } from "cheerio";
 import OpenAI from "openai";
-import puppeteer, { type Browser } from "puppeteer";
+import puppeteer, { type Browser, type HTTPRequest } from "puppeteer";
 import { normalizeRagName } from "./rag-config";
+import { createRequestGuard } from "./ssrf";
 import {
   getSource, upsertSource, setSourceStatus, deleteSource, getSourceUrls,
   upsertPage, getPagesForSource, deletePagesForSource,
@@ -102,6 +103,24 @@ export function setBrowserLauncherForTests(fn: (() => Promise<Browser>) | null):
   launchBrowser = fn ?? defaultLaunchBrowser;
 }
 
+// Decide one intercepted browser request: drop heavy assets, refuse internal addresses (SSRF),
+// allow the rest. Puppeteer re-emits each redirect hop as a new request, so a public page that
+// redirects to an internal address is stopped here.
+export async function handleCrawlRequest(
+  req: Pick<HTTPRequest, "url" | "resourceType" | "abort" | "continue">,
+  guard: (url: string) => Promise<string | null>,
+): Promise<void> {
+  try {
+    if (["image", "font", "media"].includes(req.resourceType())) return await req.abort();
+    const reason = await guard(req.url());
+    if (reason) {
+      log.warn("ingest.request_blocked", { url: req.url(), reason });
+      return await req.abort("blockedbyclient");
+    }
+    await req.continue();
+  } catch { /* page closed while we were deciding */ }
+}
+
 export async function scrapeWithPuppeteer(
   url: string,
   source: string,
@@ -115,6 +134,7 @@ export async function scrapeWithPuppeteer(
   const basePath = baseUrl.pathname;
   const scopePrefix = basePath.split("/").slice(0, 3).join("/");
 
+  const guard = createRequestGuard();
   const visited = new Set<string>();
   const norm = (u: URL) => `${u.origin}${u.pathname.replace(/\/+$/, "") || "/"}`;
 
@@ -137,9 +157,7 @@ export async function scrapeWithPuppeteer(
         try {
           await page.setDefaultNavigationTimeout(30000);
           await page.setRequestInterception(true);
-          page.on("request", (req) => {
-            (["image", "font", "media"].includes(req.resourceType()) ? req.abort() : req.continue());
-          });
+          page.on("request", (req) => void handleCrawlRequest(req, guard));
 
           await page.goto(pageUrl, { waitUntil: "networkidle2" });
           await page.waitForSelector("body", { timeout: 5000 }).catch(() => {});

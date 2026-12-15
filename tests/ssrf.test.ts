@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isBlockedIp, unsafeIngestUrl } from "../ssrf";
+import { createRequestGuard, isBlockedIp, unsafeIngestUrl } from "../ssrf";
 
 describe("ssrf: isBlockedIp", () => {
   test("blocks IPv4 loopback / private / link-local / CGNAT", () => {
@@ -28,6 +28,8 @@ describe("ssrf: isBlockedIp", () => {
     expect(isBlockedIp("fc00::1")).toBe(true);
     expect(isBlockedIp("fd12::1")).toBe(true);
     expect(isBlockedIp("::ffff:127.0.0.1")).toBe(true); // IPv4-mapped loopback
+    expect(isBlockedIp("::ffff:7f00:1")).toBe(true);    // same, in the hex form URL parsing yields
+    expect(isBlockedIp("::ffff:808:808")).toBe(false);  // IPv4-mapped 8.8.8.8
     expect(isBlockedIp("2001:4860:4860::8888")).toBe(false); // public IPv6
   });
 });
@@ -46,8 +48,25 @@ describe("ssrf: unsafeIngestUrl", () => {
     expect(await unsafeIngestUrl("http://169.254.169.254/latest/meta-data")).toContain("blocked address");
   });
 
+  test("blocks IPv4-mapped IPv6 literals", async () => {
+    expect(await unsafeIngestUrl("http://[::ffff:169.254.169.254]/")).toContain("blocked address");
+  });
+
   test("rejects a host that fails to resolve", async () => {
     // `.invalid` is reserved (RFC 6761) and never resolves — exercises the lookup/catch path.
     expect(await unsafeIngestUrl("http://nonexistent-host-xyz.invalid/")).toBe("could not resolve host");
+  });
+});
+
+describe("ssrf: createRequestGuard", () => {
+  test("checks each host once when safe, always re-checks unsafe ones, and allows inline data", async () => {
+    const checked: string[] = [];
+    const guard = createRequestGuard(async (u) => { checked.push(u); return u.includes("bad") ? "nope" : null; });
+    expect(await guard("https://good.test/a")).toBeNull();
+    expect(await guard("https://good.test/b")).toBeNull();
+    expect(await guard("https://bad.test/")).toBe("nope");
+    expect(await guard("https://bad.test/")).toBe("nope");
+    expect(await guard("data:text/plain,hi")).toBeNull();
+    expect(checked).toEqual(["https://good.test/a", "https://bad.test/", "https://bad.test/"]);
   });
 });

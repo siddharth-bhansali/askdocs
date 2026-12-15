@@ -19,10 +19,17 @@ const AUTH_IP_LIMIT = 30;
 export const AUTH_EMAIL_LIMIT = 5;
 const AUTH_WINDOW_MS = 10 * 60_000; // 10 minutes
 
-// Client IP: trust the first X-Forwarded-For hop behind a proxy, else the socket address.
+// Client IP for rate limiting. X-Forwarded-For is client-controlled, so it's ignored unless
+// TRUST_PROXY_HOPS says how many reverse proxies sit in front of the app. Each proxy appends the
+// address it saw, so the Nth entry from the RIGHT is the one our outermost proxy wrote; anything
+// further left could be forged.
 export function clientKey(req: Request, server: IpSource): string {
-  const xff = req.headers.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0]!.trim();
+  const hops = Number(process.env.TRUST_PROXY_HOPS) || 0;
+  if (hops > 0) {
+    const chain = (req.headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    const ip = chain[chain.length - hops];
+    if (ip) return ip;
+  }
   return server.requestIP(req)?.address || "unknown";
 }
 
