@@ -4,7 +4,7 @@
 import { json, sse, tooManyRequests } from "../http";
 import { rateLimit } from "../rate-limit";
 import { clientKey, ASK_RATE_LIMIT, RATE_WINDOW_MS, type IpSource } from "../request";
-import { resolveRagName, getContext, getOpenAI } from "../rag";
+import { resolveRagName, getContext, getOpenAI, describeAIError, type ContextResult } from "../rag";
 import { scoreToConfidence } from "../relevance";
 import { log, newRequestId, logOpenAIUsage } from "../log";
 
@@ -67,12 +67,22 @@ export const askRoutes = {
       const searchQuery = (recentMessages.length > 1
         ? recentMessages.map(m => m.content).join("\n")
         : question).slice(-MAX_SEARCH_CHARS); // keep the tail: the current question is last
-      const { context, isRelevant, avgDistance, bestDistance } = await getContext(searchQuery, selectedRag);
+      let retrieved: ContextResult;
+      try {
+        retrieved = await getContext(searchQuery, selectedRag);
+      } catch (err) {
+        return json({ error: describeAIError(err) }, 502);
+      }
+      const { context, isRelevant, avgDistance, bestDistance, sources } = retrieved;
       log.info("ask", { reqId, rag: selectedRag, model: selectedModel, isRelevant, bestDistance: Number(bestDistance.toFixed(3)) });
 
       const relevanceNote = isRelevant
         ? ""
         : `\n\nWARNING: The retrieved context has low relevance (best-match distance: ${bestDistance.toFixed(2)}). If you cannot find the answer in the context below, tell the user that this topic may not be covered in the ${selectedRag} documentation, and DO NOT make up an answer.`;
+
+      const citationRule = sources.length > 0
+        ? `\n6. Cite the documentation you used by putting its number in square brackets after the sentence it supports, e.g. [1] or [1][2]. Use only the numbers in the context below, never inside code, and do not add a list of sources at the end.`
+        : "";
 
       const systemPrompt = `You are a helpful ${selectedRag} documentation assistant.
 Your primary knowledge source is the provided ${selectedRag} documentation context.
@@ -82,7 +92,7 @@ RULES:
 2. For ${selectedRag}-specific syntax, APIs, classes, methods, and features - ALWAYS use the provided documentation context. Do not invent or guess framework-specific code.
 3. You MAY use general programming knowledge for common concepts (e.g., "basic user details" means name, email, password; "CRUD" means create/read/update/delete; "authentication" involves login/logout/sessions).
 4. When combining general knowledge with ${selectedRag}, ensure all framework-specific code comes from the documentation context.
-5. If the documentation doesn't cover a specific ${selectedRag} feature needed, say so honestly.
+5. If the documentation doesn't cover a specific ${selectedRag} feature needed, say so honestly.${citationRule}
 
 Answer in clean GitHub-flavored Markdown.
 Use proper code fences with language hints (e.g. \`\`\`html, \`\`\`php, \`\`\`js).
@@ -102,7 +112,7 @@ IMPORTANT: When providing interactive components that require JavaScript (navbar
       // we don't keep paying for tokens nobody is reading. Wired to the ReadableStream's
       // cancel() below.
       const upstream = new AbortController();
-      const stream = await getOpenAI().chat.completions.create({
+      const openStream = () => getOpenAI().chat.completions.create({
         model: selectedModel,
         stream: true,
         // Ask for a final usage chunk so we can log token spend (T69).
@@ -110,6 +120,13 @@ IMPORTANT: When providing interactive components that require JavaScript (navbar
         // gpt-5.x only supports the default temperature (1), so we don't set one here.
         messages: apiMessages
       }, { signal: upstream.signal });
+      let stream: Awaited<ReturnType<typeof openStream>>;
+      try {
+        stream = await openStream();
+      } catch (err) {
+        log.error("ask.start_failed", { reqId, err: err instanceof Error ? err.message : String(err) });
+        return json({ error: describeAIError(err) }, 502);
+      }
 
       const encoder = new TextEncoder();
 
@@ -120,7 +137,7 @@ IMPORTANT: When providing interactive components that require JavaScript (navbar
         async start(controller) {
          try {
           // Send relevance metadata as first message
-          const metadata = { type: "metadata", confidence, avgDistance, bestDistance, isRelevant };
+          const metadata = { type: "metadata", confidence, avgDistance, bestDistance, isRelevant, sources };
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(metadata)}\n\n`));
 
           let fullResponse = "";

@@ -5,6 +5,8 @@
 	"scripts": {
 		"build": "bun build main.ts --outdir . --minify",
 		"dev": "concurrently -n server,client -c blue,green \"bun --watch server.ts\" \"bun build main.ts --outdir . --watch\"",
+		"setup": "bun scripts/setup.ts",
+		"make-admin": "bun scripts/make-admin.ts",
 		"test": "bun test tests",
 		"test:coverage": "bun test tests --coverage"
 	},

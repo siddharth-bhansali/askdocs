@@ -543,7 +543,7 @@ suite("server: auth + chat HTTP contract", () => {
     const src = `asktest_${stamp}`;
     await db.upsertSource({ name: src, label: "AskTest", urls: ["https://x.dev"], config: {}, status: "ready" });
     await db.insertChunks(src, [
-      { url: "u", chunkIndex: 0, text: "A widget is a small reusable UI component.", embedding: FAKE_EMBEDDING },
+      { url: "https://x.dev/widgets", chunkIndex: 0, text: "A widget is a small reusable UI component.", embedding: FAKE_EMBEDDING },
     ]);
 
     const res = await req("POST", "/ask", { messages: [{ role: "user", content: "What is a widget?" }], rag: src });
@@ -560,6 +560,7 @@ suite("server: auth + chat HTTP contract", () => {
     expect(meta).toBeTruthy();
     expect(meta.isRelevant).toBe(true);           // identical embeddings -> distance ~0
     expect(typeof meta.confidence).toBe("number");
+    expect(meta.sources).toEqual(["https://x.dev/widgets"]);
     expect(text).toBe("Hello world");             // streamed deltas, in order
     expect(events.find((e) => e.type === "followups")?.questions).toEqual(["q1", "q2", "q3"]);
 
@@ -588,6 +589,24 @@ suite("server: auth + chat HTTP contract", () => {
     const error = events.find((e) => e?.type === "error");
     expect(error).toBeTruthy();
     expect(error.error).not.toContain("exploded"); // upstream details stay in the server log
+  });
+
+  test("/ask explains an OpenAI refusal instead of returning a bare 500", async () => {
+    const refuse = (status: number) => async () => { throw Object.assign(new Error("secret detail"), { status }); };
+    const ask = () => req("POST", "/ask", { messages: [{ role: "user", content: "hi" }], rag: "whatever" });
+
+    setOpenAIForTests({ ...fakeOpenAI, embeddings: { create: refuse(429) } });
+    const noCredit = await ask();
+    setOpenAIForTests({ ...fakeOpenAI, chat: { completions: { create: refuse(401) } } });
+    const badKey = await ask();
+    setOpenAIForTests(fakeOpenAI);
+
+    expect(noCredit.status).toBe(502);
+    expect((await noCredit.json()).error).toContain("out of credit");
+    expect(badKey.status).toBe(502);
+    const { error } = await badKey.json();
+    expect(error).toContain("OPENAI_API_KEY");
+    expect(error).not.toContain("secret detail");
   });
 
   test("/ask rejects other models and malformed input before calling OpenAI", async () => {

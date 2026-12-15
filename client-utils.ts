@@ -73,6 +73,33 @@ export function formatMessageTime(timestamp: string): string {
   });
 }
 
+// Only http(s) links are ever rendered as sources; anything else is dropped to "".
+function sourceLabel(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+    return u.hostname.replace(/^www\./, "") + u.pathname.replace(/\/$/, "");
+  } catch { return ""; }
+}
+
+// Build the numbered "Sources" list shown under an answer. Numbering follows the array position so
+// it always agrees with the [n] markers in the text, even if an entry is skipped.
+export function buildSources(sources: string[] | undefined): string {
+  const items = (sources ?? []).flatMap((url, i) => {
+    const label = sourceLabel(url);
+    return label ? [`<li value="${i + 1}"><a href="${htmlEscape(url)}" target="_blank" rel="noopener noreferrer">${htmlEscape(label)}</a></li>`] : [];
+  });
+  return items.length ? `<div class="sources"><div class="sources-title">Sources</div><ol>${items.join("")}</ol></div>` : "";
+}
+
+// Split text on [n] markers that point at a real source: strings stay text, numbers are citations.
+export function splitCitations(text: string, sources: string[]): (string | number)[] {
+  return text.split(/(\[\d+\])/).filter(Boolean).map((part) => {
+    const n = Number(part.match(/^\[(\d+)\]$/)?.[1]);
+    return n >= 1 && n <= sources.length && sourceLabel(sources[n - 1]!) ? n : part;
+  });
+}
+
 // Build the confidence badge HTML from a 0-100 score (>=70 High, >=40 Medium, else Low).
 export function buildConfidenceIndicator(confidence: number): string {
   let level: string;

@@ -4,7 +4,7 @@ import DOMPurify from "dompurify";
 import "highlight.js/styles/github-dark.css";
 import {
   htmlEscape, readSSE, dateMs, highlightMatch, parseSuggestions,
-  formatMessageTime, buildConfidenceIndicator,
+  formatMessageTime, buildConfidenceIndicator, buildSources, splitCitations,
 } from "./client-utils";
 import type { Message, Chat, ChatSummary, PlaygroundConfig, Suggestion } from "./types";
 
@@ -24,6 +24,30 @@ marked.setOptions({
 // and the code-block buttons rely on.
 function renderMarkdown(src: string): string {
   return DOMPurify.sanitize(marked.parse(src) as string);
+}
+
+// Turn [n] markers in a rendered answer into links to the cited page. Works on text nodes after
+// sanitizing, and skips code and existing links so `arr[1]` is never touched.
+function linkCitations(root: HTMLElement, sources: string[] | undefined): void {
+  if (!sources?.length) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+  for (const node of nodes) {
+    if (node.parentElement?.closest("pre, code, a")) continue;
+    const parts = splitCitations(node.data, sources);
+    if (!parts.some((p) => typeof p === "number")) continue;
+    node.replaceWith(...parts.map((p) => {
+      if (typeof p === "string") return p;
+      const a = document.createElement("a");
+      a.className = "citation";
+      a.href = a.title = sources[p - 1]!;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = String(p);
+      return a;
+    }));
+  }
 }
 
 // ============ AUTH STATE ============
@@ -519,12 +543,14 @@ function renderMessages(): void {
     if (msg.role === "assistant" && msg.stopped) {
       content += `<div class="stopped-note">Stopped</div>`;
     }
+    if (msg.role === "assistant") content += buildSources(msg.sources);
     const el = addMessage(msg.role, content, msg.timestamp);
     if (msg.role === "assistant") {
       el.querySelectorAll("pre code").forEach((block) => {
         hljs.highlightElement(block as HTMLElement);
       });
       addCodeButtons(el);
+      linkCitations(el, msg.sources);
     }
   }
   attachRegenerateButton();
@@ -819,6 +845,15 @@ function getCurrentRagConfig(): RagConfig | undefined {
 function updateSuggestions() {
   const config = getCurrentRagConfig();
   const prompts = config?.suggestions || [];
+
+  // First run: nothing has been ingested yet, so say what to do instead of showing a blank page.
+  if (ragConfigs.length === 0) {
+    suggestions.innerHTML = authState.user?.isAdmin
+      ? `<div class="empty-state"><p>No documentation yet.</p><button type="button" class="suggestion-card">Add your first source</button></div>`
+      : `<div class="empty-state"><p>No documentation yet. An admin needs to add a source first.</p><p>Setting this up yourself? Sign up, then run <code>bun run make-admin your@email</code> and reload.</p></div>`;
+    suggestions.querySelector("button")?.addEventListener("click", () => showAdminView());
+    return;
+  }
 
   if (prompts.length === 0) {
     suggestions.innerHTML = "";
@@ -2402,6 +2437,7 @@ async function loadRags() {
 
     // Resolve the session from the httpOnly cookie (T5).
     await checkAuthStatus();
+    updateSuggestions(); // the first-run message depends on whether you're an admin
 
     // Load chat list
     await loadChatList();
@@ -2765,6 +2801,7 @@ async function streamTurn(assistantMsg: HTMLDivElement, rollback: () => void, re
 
   let fullText = "";
   let confidence: number | null = null;
+  let sources: string[] = [];
   let followUpQuestions: string[] = [];
 
   // Coalesce per-token re-parses into at most one render per animation frame (T14).
@@ -2785,14 +2822,15 @@ async function streamTurn(assistantMsg: HTMLDivElement, rollback: () => void, re
     const confidenceHtml = confidence !== null ? buildConfidenceIndicator(confidence) : "";
     const assistantTimestamp = new Date().toISOString();
     const stoppedNote = stopped ? `<div class="stopped-note">Stopped</div>` : "";
-    assistantMsg.innerHTML = `${confidenceHtml}${renderMarkdown(fullText)}${stoppedNote}<div class="message-time">${formatMessageTime(assistantTimestamp)}</div>`;
+    assistantMsg.innerHTML = `${confidenceHtml}${renderMarkdown(fullText)}${stoppedNote}${buildSources(sources)}<div class="message-time">${formatMessageTime(assistantTimestamp)}</div>`;
     assistantMsg.querySelectorAll("pre code").forEach((block) => hljs.highlightElement(block as HTMLElement));
     addCodeButtons(assistantMsg);
+    linkCitations(assistantMsg, sources);
 
     const followups = stopped ? [] : followUpQuestions;
     if (followups.length > 0) renderFollowups(followups);
 
-    conversationHistory.push({ role: "assistant", content: fullText, timestamp: assistantTimestamp, confidence: confidence ?? undefined, stopped: stopped || undefined, followups: followups.length ? followups : undefined });
+    conversationHistory.push({ role: "assistant", content: fullText, timestamp: assistantTimestamp, confidence: confidence ?? undefined, sources: sources.length ? sources : undefined, stopped: stopped || undefined, followups: followups.length ? followups : undefined });
     await saveCurrentChat(replaceSave);
   };
 
@@ -2809,7 +2847,7 @@ async function streamTurn(assistantMsg: HTMLDivElement, rollback: () => void, re
         const retry = res.headers.get("Retry-After");
         throw new Error(`You're sending messages too fast. Please wait ${retry ? retry + "s" : "a moment"} and try again.`);
       }
-      const reason = res.status === 400 ? (await res.json().catch(() => null))?.error : null;
+      const reason = res.status === 400 || res.status === 502 ? (await res.json().catch(() => null))?.error : null;
       throw new Error(reason || `Request failed (${res.status})`);
     }
 
@@ -2821,6 +2859,7 @@ async function streamTurn(assistantMsg: HTMLDivElement, rollback: () => void, re
       }
       if (data && typeof data === "object" && data.type === "metadata") {
         confidence = data.confidence;
+        sources = data.sources ?? [];
         return;
       }
       if (data && typeof data === "object" && data.type === "followups") {

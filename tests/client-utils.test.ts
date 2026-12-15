@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   htmlEscape, readSSE, dateMs, highlightMatch, parseSuggestions,
-  formatMessageTime, buildConfidenceIndicator,
+  formatMessageTime, buildConfidenceIndicator, buildSources, splitCitations,
 } from "../client-utils";
 
 // Pure frontend helpers extracted from main.ts (T27). No DB / DOM needed, so these run
@@ -133,5 +133,24 @@ describe("buildConfidenceIndicator", () => {
   });
   test("includes the numeric percentage", () => {
     expect(buildConfidenceIndicator(83)).toContain("(83%)");
+  });
+});
+
+describe("citations", () => {
+  test("buildSources numbers links by position, escapes them, and drops unsafe schemes", () => {
+    const html = buildSources(["https://www.a.dev/docs/", "javascript:alert(1)", 'https://b.dev/"x']);
+    expect(html).toContain('<li value="1"><a href="https://www.a.dev/docs/"');
+    expect(html).toContain(">a.dev/docs</a>");
+    expect(html).toContain('<li value="3">');
+    expect(html).not.toContain("javascript:");
+    expect(html).toContain("&quot;x");
+    expect(buildSources([])).toBe("");
+    expect(buildSources(undefined)).toBe("");
+  });
+
+  test("splitCitations only converts markers that match a source", () => {
+    const s = ["https://a.dev", "https://b.dev"];
+    expect(splitCitations("Use it [1][2]. Not [3] or [0].", s)).toEqual(["Use it ", 1, 2, ". Not ", "[3]", " or ", "[0]", "."]);
+    expect(splitCitations("plain", s)).toEqual(["plain"]);
   });
 });

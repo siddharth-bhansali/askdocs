@@ -55,6 +55,7 @@ export interface NewChunk {
 }
 
 export interface ContextChunk {
+  url: string | null;
   text: string;
   distance: number; // pgvector cosine distance (0 = identical direction, larger = less similar)
 }
@@ -599,7 +600,7 @@ export async function getContextChunks(
   let rows = await sql.begin(async (tx: any) => {
     await tx.unsafe("SET LOCAL hnsw.iterative_scan = strict_order");
     return await tx`
-      SELECT text, (embedding <=> ${vec}::halfvec) AS distance
+      SELECT url, text, (embedding <=> ${vec}::halfvec) AS distance
       FROM rag_chunks WHERE source = ${source}
       ORDER BY embedding <=> ${vec}::halfvec
       LIMIT ${limit}
@@ -610,13 +611,13 @@ export async function getContextChunks(
   if (rows.length < limit) {
     rows = await sql`
       WITH candidates AS MATERIALIZED (
-        SELECT text, (embedding <=> ${vec}::halfvec) AS distance
+        SELECT url, text, (embedding <=> ${vec}::halfvec) AS distance
         FROM rag_chunks WHERE source = ${source}
       )
-      SELECT text, distance FROM candidates ORDER BY distance LIMIT ${limit}
+      SELECT url, text, distance FROM candidates ORDER BY distance LIMIT ${limit}
     `;
   }
-  return rows.map((r: any) => ({ text: r.text, distance: Number(r.distance) }));
+  return rows.map((r: any) => ({ url: r.url ?? null, text: r.text, distance: Number(r.distance) }));
 }
 
 // A random sample of chunk texts for a source — used to ground auto-generated suggestions.

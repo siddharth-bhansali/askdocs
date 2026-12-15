@@ -98,10 +98,14 @@ The main API server using Bun's modern routing API.
 | GET | `/chats` | Bearer | List the user's chats (empty for guests) |
 | GET | `/chats/:id` | Bearer | Get one chat |
 | POST | `/chats` | Bearer | Create or update (upsert) a chat |
+| GET | `/chats/search` | Bearer | Search the user's chats by title, source or tag (`?q=`) |
+| POST | `/chats/:id/messages` | Bearer | Append a turn's new messages |
 | DELETE | `/chats/:id` | Bearer | Delete a chat |
 | POST | `/chats/:id/duplicate` | Bearer | Duplicate a chat |
 | POST | `/generate-title` | Rate-limited | AI chat title from a message (30/min per IP) |
-| POST | `/ask` | Rate-limited | RAG chat endpoint (SSE streaming) (20/min per IP) |
+| POST | `/ask` | Rate-limited | RAG chat endpoint (SSE streaming) (20/min per IP). The `metadata` event carries `sources`, the page URLs that `[n]` markers in the answer refer to |
+| POST | `/preview` | — | Render playground HTML in a sandboxed document |
+| GET | `/health` | — | Server and database status |
 
 > **Auth transport (T5):** the browser authenticates via an **httpOnly `access_token` cookie** (`SameSite=Strict`, `Secure` over HTTPS); the refresh cookie is scoped to `Path=/auth`. An `Authorization: Bearer` header is accepted as a fallback for non-browser clients/tests, so "Cookie" rows above also work with a Bearer token. Tokens never touch `localStorage`.
 

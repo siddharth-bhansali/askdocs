@@ -3,7 +3,7 @@
 import OpenAI from "openai";
 import { normalizeRagName } from "./rag-config";
 import { isRelevantDistance } from "./relevance";
-import { getContextChunks, listSources, EMBED_MODEL, EMBED_DIM } from "./db";
+import { getContextChunks, listSources, EMBED_MODEL, EMBED_DIM, type ContextChunk } from "./db";
 import { log, logOpenAIUsage } from "./log";
 
 let openaiClient: OpenAI | null = null;
@@ -25,11 +25,34 @@ export function setOpenAIForTests(fake: any): void {
   openaiTestClient = fake ?? null;
 }
 
+// Turn an OpenAI failure into something the person running the app can act on. The raw error goes
+// to the server log only.
+export function describeAIError(err: unknown): string {
+  const status = (err as { status?: number } | null)?.status;
+  if (status === 401) return "OpenAI rejected the API key. Check OPENAI_API_KEY in .env, then restart the app.";
+  if (status === 429) return "OpenAI refused the request: the account is out of credit or over its rate limit.";
+  if (status === 403 || status === 404) return "This OpenAI account doesn't have access to the required model.";
+  return "Couldn't get an answer right now. Please try again.";
+}
+
 export interface ContextResult {
   context: string;
   avgDistance: number;
   bestDistance: number;
   isRelevant: boolean;
+  sources: string[]; // unique page URLs, numbered from 1 in `context`; empty when not relevant
+}
+
+// Label each chunk with the number of the page it came from, so the model can cite [n] and the
+// client can link it. Chunks from the same page share a number.
+export function buildCitedContext(chunks: Pick<ContextChunk, "url" | "text">[]): { context: string; sources: string[] } {
+  const sources: string[] = [];
+  const context = chunks.map(({ url, text }) => {
+    if (!url) return text;
+    if (!sources.includes(url)) sources.push(url);
+    return `[${sources.indexOf(url) + 1}] ${url}\n${text}`;
+  }).join("\n\n");
+  return { context, sources };
 }
 
 // Resolve which source to use: the requested one, else the first configured source, else ""
@@ -54,7 +77,6 @@ export async function getContext(question: string, ragName: string): Promise<Con
     // Top-5 nearest chunks by pgvector cosine distance (`<=>`).
     const chunks = await getContextChunks(source, emb.data[0].embedding, 5);
 
-    const context = chunks.map((c) => c.text).join("\n\n");
     const distances = chunks.map((c) => c.distance);
     const avgDistance = distances.length > 0
       ? distances.reduce((sum, d) => sum + d, 0) / distances.length
@@ -63,15 +85,17 @@ export async function getContext(question: string, ragName: string): Promise<Con
     // signal; averaging the weaker tail (#4/#5) only depresses the score.
     const bestDistance = distances.length > 0 ? Math.min(...distances) : Infinity;
 
-    return {
-      context,
-      avgDistance,
-      bestDistance,
-      isRelevant: isRelevantDistance(bestDistance)
-    };
+    // Don't offer citations for pages that don't actually match the question.
+    const isRelevant = isRelevantDistance(bestDistance);
+    const { context, sources } = isRelevant
+      ? buildCitedContext(chunks)
+      : { context: chunks.map((c) => c.text).join("\n\n"), sources: [] };
+
+    return { context, avgDistance, bestDistance, isRelevant, sources };
   } catch (err) {
+    // Rethrow: answering without the docs would look like a normal answer but be ungrounded.
     log.error("rag.query_failed", { source, err: err instanceof Error ? err.message : String(err) });
-    return { context: "", avgDistance: Infinity, bestDistance: Infinity, isRelevant: false };
+    throw err;
   }
 }
 

@@ -41,10 +41,8 @@ These came out of a 2026-05-30 codebase review. Nothing here is broken — all a
 **Non-goals / guardrails:** preserve all current behavior + the httpOnly-cookie auth, keep guest mode, stay on the Bun build (no heavy SSR framework), keep first paint fast, no design that fails WCAG contrast.
 
 ### 🟠 UX / product
-- **T56 — Show sources/citations.** Surface the retrieved chunk doc-URLs behind each answer (relevance score is already shown). (`server.ts` metadata, `main.ts`)
 - **T57 — Edit/resend a sent message.** No way to edit a previously sent user message and re-run from there. (Regenerate-last-answer is done — see T55.) (`main.ts`)
 - **T58 — Export chat + copy-whole-answer.** Markdown/JSON download; a copy button for the full answer (only copy-code exists). (`main.ts`)
-- **T59 — First-run empty state.** Source dropdown is blank until an admin ingests — add an "add your first source" prompt for admins. (`main.ts`, `index.html`)
 
 ### 🟡 Accessibility
 - **T60 — Modal a11y.** Add `role="dialog"`/`aria-modal`, focus trapping, and focus restore on close. (`index.html`, `main.ts`)
@@ -77,6 +75,8 @@ These came out of a 2026-05-30 codebase review. Nothing here is broken — all a
 ---
 
 ## ✅ Done
+
+**Portfolio release (2026-12-15).** T56 source citations (inline `[n]` links + source list) · T59 first-run empty state · `bun run setup` and `bun run make-admin` · readable OpenAI errors · security and retrieval hardening.
 
 **Epic — Postgres/pgvector RAG + Admin Panel (T30–T45, 2026-05-30).** Moved all RAG data (embeddings included) off embedded LanceDB + the folder pipeline into Postgres/pgvector (`halfvec(3072)` + HNSW cosine), and replaced the ingest CLI with an admin panel.
 - T30 pgvector Postgres provisioned (Docker `pgvector/pgvector:pg18`, `127.0.0.1:5433`, trust auth). · T31 schema + `toPgVector` + data layer. · T32 HNSW `halfvec_cosine_ops` index. · T33 `getContext`/`getAvailableRags` on pgvector, LanceDB gone from `server.ts`. · T34 `relevance.ts` recalibrated to cosine. · T35 ingest rewritten → `rag_pages`+`rag_chunks` (MD/MDX extract fix folded in). · T36 transactional full-replace refresh. · T37 config DB-sourced, no default seeding. · T38 `users.is_admin` + `requireAdmin`. · T39 admin RAG endpoints + SSRF guard + crawl bounds. · T40 admin SPA view. · T41 shared `readSSE` (SSE buffer-carry fix). · T42 escape admin/chat metadata. · T43 removed CLI + dead LanceDB/deps. · T44 docs rewrite. · T45 admin UX (per-source config editor, ✨ grounded auto-suggestions, background ingest + polling, confirm modals).

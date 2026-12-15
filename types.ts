@@ -10,6 +10,7 @@ export interface Message {
   content: string;
   timestamp?: string;
   confidence?: number;
+  sources?: string[]; // cited doc URLs; [n] in content refers to sources[n - 1]
   stopped?: boolean;
   followups?: string[];
 }
